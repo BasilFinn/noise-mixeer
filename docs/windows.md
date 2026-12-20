@@ -112,7 +112,7 @@ if all are idle. A channel shows muted when all its sessions are muted.
 2. Change the application volume from Windows. Open another audio app
    and check that the selection stays put as the list updates.
 3. Stop the bridge. After about 6.5 seconds plus panel latency, the display
-   should say `noise-mixeer not detected on pc` and show a QR code linking
+   should say `noise-mixeer not running on pc` and show a QR code linking
    to [Noise Mixeer on GitHub](https://github.com/BasilFinn/noise-mixeer).
    Restart the helper or reconnect the Pico with the helper open.
    The channel list should replace the message and QR code automatically.
@@ -122,6 +122,8 @@ if all are idle. A channel shows muted when all its sessions are muted.
 
 If a test fails, report the following in order.
 
+- If the display says `not running` while the app is open, check the USB
+  connection and select **Reconnect** in the tray menu.
 - Port and board ID from mpremote connect list. Disconnect other RP2 boards.
 - Any access denied message. Close other serial clients, including the old
   `examples/master_volume/windows_mixer.py` launcher.

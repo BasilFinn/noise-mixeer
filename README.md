@@ -60,7 +60,7 @@ mpremote cp firmware/display_config.py :display_config.py + cp firmware/epd.py :
 mpremote reset
 ```
 
-The Pico starts [firmware/main.py](firmware/main.py) automatically. Until the PC helper connects, the display shows `noise-mixeer not detected on pc` and a QR code for this repository.
+The Pico starts [firmware/main.py](firmware/main.py) automatically. Until the PC helper connects, the display shows `noise-mixeer not running on pc` and a QR code for this repository.
 
 ### 3. Start the mixer
 

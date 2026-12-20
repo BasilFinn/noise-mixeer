@@ -246,7 +246,7 @@ class OledTests(unittest.TestCase):
         old = mixer.view()
         mixer.replace([])
         ui.redraw(display, mixer.view(), old)
-        self.assertEqual(" ".join(display.labels[-4:]), "noise-mixeer not detected on pc")
+        self.assertEqual(" ".join(display.labels[-4:]), "noise-mixeer not running on pc")
         self.assertEqual(display.pixel(0, 42), 0)
 
     def test_offline_message_and_qr_on_all_layouts(self):
@@ -257,7 +257,7 @@ class OledTests(unittest.TestCase):
             display = SimpleNamespace(width=w, height=h, landscape=w > h, framebuffer=screen)
             offline = [None] * ui.visible_channels(display)
             self.assertEqual(ui.redraw(display, offline, None), [(0, 0, w, h)])
-            self.assertEqual(" ".join(screen.labels), "noise-mixeer not detected on pc")
+            self.assertEqual(" ".join(screen.labels), "noise-mixeer not running on pc")
             self.assertEqual(ui.redraw(display, offline, offline), [])
 
             # Check every module including the white border against the verified QR.
