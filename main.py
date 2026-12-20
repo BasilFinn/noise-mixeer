@@ -1,7 +1,13 @@
 from machine import Pin, disable_irq, enable_irq
 from time import ticks_add, ticks_diff, ticks_ms
 
-from epd import EPD, scaled_text
+import select
+import sys
+
+# The Windows launcher supplies the driver and initial state in RAM.
+if "PC_STATE" not in globals():
+    from epd import EPD, scaled_text
+    PC_STATE = None
 
 STEP = 1
 DIRECTION = 1          # Change to -1 if clockwise decreases the raw count.
@@ -39,27 +45,28 @@ def take_counts():
     return count
 
 
-def draw(screen, value, old=None):
+def draw(screen, state, old=None):
+    value, muted = state
     w, h = screen.width, screen.height
     if old is None:
         screen.fill(1)
         screen.rect(2, 2, w - 4, h - 4, 0)
         scaled_text(screen, "MIXER", (w - 80) // 2, 12, 2)
         screen.rect(12, h - 28, w - 24, 16, 0)
-        old = 0
+        old = (0, False)
 
     # Clear the wider label when crossing 9/10 or 99/100.
-    label = str(value) + "%"
-    scale = 7 if LANDSCAPE else 3
+    label = "MUTE" if muted else str(value) + "%"
+    scale = 2 if LANDSCAPE else 3  # Test size: 16x16 instead of 56x56 per character.
     size = scale * 8
-    width = max(len(label), len(str(old)) + 1) * size
+    width = max(len(label), 4 if old[1] else len(str(old[0])) + 1) * size
     x, y = (w - width) // 2, (h - size) // 2
     screen.fill_rect(x, y, width, size, 1)
     scaled_text(screen, label, (w - len(label) * size) // 2, y, scale)
     regions = [(x, y, x + width, y + size)]
 
     # Only the strip between the old and new bar endpoints changes.
-    before = 14 + (w - 28) * old // 100
+    before = 14 + (w - 28) * old[0] // 100
     after = 14 + (w - 28) * value // 100
     if before != after:
         left, right = min(before, after), max(before, after)
@@ -70,13 +77,19 @@ def draw(screen, value, old=None):
 
 def run():
     screen = EPD(landscape=LANDSCAPE, auto_init=False)
-    value = raw = remainder = 0
-    displayed = value
-    draw(screen, value)
+    raw = remainder = 0
+    value, muted = PC_STATE or (0, False)
+    poll = select.poll()
+    incoming = ""
+    if PC_STATE:
+        poll.register(sys.stdin, select.POLLIN)
+        print("MIX READY")
+    displayed = (value, muted)
+    draw(screen, displayed)
     refresh = screen.refresh_steps()
     action = "startup"
     awake = False
-    print("EPD full 0%")
+    print("EPD full", displayed)
     last_event = last_blink = ticks_ms()
     due = last_event
     last_press = ticks_add(last_event, -DEBOUNCE_MS)
@@ -101,17 +114,40 @@ def run():
             if remainder < 0:
                 steps = -steps
             remainder -= steps * COUNTS_PER_DETENT
-            value = max(0, min(100, value + steps * STEP))
+            if PC_STATE:
+                if steps:
+                    print("MIX STEP", steps * STEP)
+            else:
+                value = max(0, min(100, value + steps * STEP))
             last_event = now
             report = True
 
         # Poll for a falling edge. Holding the button does not repeat.
         level = button()
         if released and not level and ticks_diff(now, last_press) >= DEBOUNCE_MS:
-            value = remainder = 0
+            remainder = 0
+            if PC_STATE:
+                print("MIX TOGGLE")
+            else:
+                value = 0
             last_press = last_event = now
             report = True
         released = level
+
+        # Read only available characters, including fragmented USB messages.
+        if PC_STATE and poll.poll(0):
+            char = sys.stdin.read(1)
+            if char == "\n":
+                fields = incoming.split()
+                incoming = ""
+                if (len(fields) == 3 and fields[0] == "VOL" and
+                        fields[1].isdigit() and fields[2] in ("0", "1")):
+                    level = int(fields[1])
+                    if 0 <= level <= 100:
+                        value, muted = level, fields[2] == "1"
+                        last_event = now
+            elif len(incoming) < 32:
+                incoming += char
 
         idle = ticks_diff(now, last_event)
         if report and idle >= 40:
@@ -133,12 +169,12 @@ def run():
                     elif action == "partial":
                         displayed = target
                         partials += 1
-                        print("EPD partial %d%%" % displayed)
+                        print("EPD partial", displayed)
                     else:
                         awake = False
                         if action == "clean":
                             partials = 0
-                        print("EPD asleep, showing %d%%" % displayed)
+                        print("EPD asleep", displayed)
                 except OSError as error:
                     print("EPD error", error)
                     refresh = None
@@ -147,13 +183,13 @@ def run():
 
         # Choose the latest value after waking or finishing a busy refresh.
         due = now
-        if value != displayed and not awake:
+        if (value != displayed[0] or muted != displayed[1]) and not awake:
             action = "wake"
             refresh = screen.wake_steps()
             print("EPD waking")
-        elif value != displayed:
+        elif value != displayed[0] or muted != displayed[1]:
             action = "partial"
-            target = value
+            target = (value, muted)
             refresh = screen.partial_steps(draw(screen, target, displayed))
         elif awake and idle >= SLEEP_AFTER_MS:
             clean = partials >= PARTIALS_BEFORE_FULL
