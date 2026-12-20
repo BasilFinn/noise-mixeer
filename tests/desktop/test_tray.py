@@ -78,6 +78,8 @@ class TrayTests(unittest.TestCase):
     def test_keyboard_free_reconnect_and_quit(self):
         with patch.object(tray, "TrayIcon") as icon:
             app = tray.MixerTray()
+        self.assertEqual(icon.call_args.args[0], "NoiseMixeer")
+        self.assertEqual(icon.call_args.args[2], "Noise Mixeer")
         menu = icon.call_args.args[3]
         items = list(menu.items)
         items[1](app.icon)

@@ -33,7 +33,7 @@ quit the tray app. Set `EINK_TIMINGS = True` locally in `firmware/mixer_demo.py`
 and run `mpremote run firmware/mixer_demo.py`. Turn the knob and read the timings
 in microseconds. Wake is separate. Total includes drawing, rotation,
 SPI writes, panel activation and the wait for BUSY to clear, plus loop
-overhead. Press Ctrl+C, run `mpremote reset` and restart Pico Mixer.
+overhead. Press Ctrl+C, run `mpremote reset` and restart Noise Mixeer.
 
 ## SSD1306 OLED
 

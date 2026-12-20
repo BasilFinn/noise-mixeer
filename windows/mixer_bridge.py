@@ -31,6 +31,7 @@ def single_instance():
     kernel.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
     kernel.CreateMutexW.restype = ctypes.c_void_p
     kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    # Share the lock with v0.1.0 so both apps cannot claim the same serial port.
     handle = kernel.CreateMutexW(None, False, r"Local\PicoMixer.Bridge")
     if not handle:
         raise ctypes.WinError(ctypes.get_last_error())
@@ -285,7 +286,7 @@ if __name__ == "__main__":
     log.setLevel(logging.DEBUG)
     with single_instance() as first:
         if not first:
-            raise SystemExit("Pico Mixer is already running. Quit the tray app first.")
+            raise SystemExit("Noise Mixeer is already running. Quit the tray app first.")
         try:
             run_bridge(SerialWorker())
         except KeyboardInterrupt:

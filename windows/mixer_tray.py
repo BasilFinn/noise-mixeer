@@ -1,4 +1,4 @@
-"""Pico Mixer notification-area app for Windows."""
+"""Noise Mixeer notification-area app for Windows."""
 import json
 import logging
 from logging.handlers import RotatingFileHandler
@@ -17,10 +17,10 @@ from PIL import Image, ImageDraw
 from pystray import Icon, Menu, MenuItem as Item
 from pystray._util import win32
 
-APP = "Pico Mixer"
-LOG = Path(os.environ["LOCALAPPDATA"]) / "PicoMixer" / "mixer.log"
+APP = "Noise Mixeer"
+LOG = Path(os.environ["LOCALAPPDATA"]) / "NoiseMixeer" / "mixer.log"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-RUN_NAME = "PicoMixer"
+RUN_NAME = "NoiseMixeer"
 DEFAULTS = {"hidden": ["system"], "whitelist": None, "only_active": False, "order": []}
 log = logging.getLogger("tray")
 
@@ -103,7 +103,7 @@ class MixerTray:
         self.seen = {}
         self.rows = ()
         self.filters = Filters(DEFAULTS)
-        self.icon = TrayIcon("PicoMixer", tray_image(), APP, Menu(
+        self.icon = TrayIcon("NoiseMixeer", tray_image(), APP, Menu(
             Item(lambda _: self.worker.status[:100], None, enabled=False),
             Item("Reconnect", self.worker.reconnect.set),
             Menu.SEPARATOR,
@@ -181,7 +181,7 @@ def main():
                             format="%(asctime)s %(levelname)s %(name)s %(message)s",
                             handlers=[RotatingFileHandler(LOG, maxBytes=512 * 1024,
                                                          backupCount=3, encoding="utf8")])
-        log.info("Starting Pico Mixer")
+        log.info("Starting Noise Mixeer")
         try:
             if not CONFIG.exists():
                 write_config(DEFAULTS)
@@ -190,7 +190,7 @@ def main():
             log.exception("Startup failed")
             raise
         finally:
-            log.info("Pico Mixer stopped")
+            log.info("Noise Mixeer stopped")
 
 
 if __name__ == "__main__":

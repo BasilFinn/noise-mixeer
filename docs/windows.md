@@ -4,7 +4,11 @@ Start with the [setup guide](../README.md#quick-start). Run all commands from th
 
 ## Tray app
 
-Run `.\.venv\Scripts\pythonw.exe windows\mixer_tray.py` from source or double-click `dist\PicoMixer.exe` after building. The packaged app works without Python. Keep it in a writable folder. The app waits for the Pico and reconnects when you plug it back in.
+Run `.\.venv\Scripts\pythonw.exe windows\mixer_tray.py` from source or double-click `dist\NoiseMixeer.exe` after building. The packaged app works without Python. Keep it in a writable folder. The app waits for the Pico and reconnects when you plug it back in.
+
+**Upgrading from v0.1.0**
+
+If you enabled **Start with Windows**, turn it off in the old tray app before quitting it. Save `NoiseMixeer.exe` alongside your existing `channels.json` to keep your channel settings. Launch the new app and re-enable **Start with Windows** if needed.
 
 Click the teal sliders icon in the Windows notification area. It may be
 under the hidden icons arrow.
@@ -21,17 +25,17 @@ under the hidden icons arrow.
   `windows/channels.json`. To reuse a custom configuration, quit the app
   and copy the file beside the executable.
 - Start with Windows is optional and initially off. Enabling it stores
-  the current launcher path in the PicoMixer value of
+  the current launcher path in the NoiseMixeer value of
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Disable it
   before moving the executable or deleting it.
-- Open log opens `%LOCALAPPDATA%\PicoMixer\mixer.log`. Logs rotate at
+- Open log opens `%LOCALAPPDATA%\NoiseMixeer\mixer.log`. Logs rotate at
   512 KiB with three backups. They can include process and output names.
 - Quit releases the serial port. Use this before opening MicroPico,
   mpremote, the console bridge or an older launcher. For normal use, close
-  those tools, reset the Pico if necessary and reopen PicoMixer.exe.
+  those tools, reset the Pico if necessary and reopen NoiseMixeer.exe.
 
 Only one bridge or tray instance runs per login. Task Manager
-may show two PicoMixer processes for one PyInstaller application.
+may show two NoiseMixeer processes for one PyInstaller application.
 The tray app uses the same Pico scripts as the console bridge.
 
 ## Channel settings
@@ -79,7 +83,7 @@ Windows denies access, there is no usable icon, or a tile is still loading.
 The standalone demo still uses simulated channels and speaker symbols.
 
 The helper caches 128-byte tiles in memory and under
-`%LOCALAPPDATA%\PicoMixer\icons`. Cache keys include the executable path,
+`%LOCALAPPDATA%\NoiseMixeer\icons`. Cache keys include the executable path,
 size and modification time. The helper imports Pillow on a cache miss.
 To regenerate all tiles, stop the helper, clear that icon directory and
 restart the helper. No image files are stored on the Pico's flash.
@@ -112,8 +116,8 @@ if all are idle. A channel shows muted when all its sessions are muted.
 2. Change the application volume from Windows. Open another audio app
    and check that the selection stays put as the list updates.
 3. Stop the bridge. After about 6.5 seconds plus panel latency, the display
-   should say `noise-mixeer not running on pc` and show a QR code linking
-   to [Noise Mixeer on GitHub](https://github.com/BasilFinn/noise-mixeer).
+   should say `noise-mixeer host not detected` and show a QR code linking
+   to [Noise Mixeer releases](https://github.com/BasilFinn/noise-mixeer/releases).
    Restart the helper or reconnect the Pico with the helper open.
    The channel list should replace the message and QR code automatically.
 4. To edit with MicroPico, stop the bridge first. Disconnect MicroPico
@@ -122,7 +126,7 @@ if all are idle. A channel shows muted when all its sessions are muted.
 
 If a test fails, report the following in order.
 
-- If the display says `not running` while the app is open, check the USB
+- If the display says `host not detected` while the app is open, check the USB
   connection and select **Reconnect** in the tray menu.
 - Port and board ID from mpremote connect list. Disconnect other RP2 boards.
 - Any access denied message. Close other serial clients, including the old
@@ -135,9 +139,17 @@ If a test fails, report the following in order.
 
 ## Build and release
 
-The [build script](../build.ps1) makes an unsigned Windows x64 executable and prints its SHA-256 checksum. Run the [tests and build commands](../README.md#development) before preparing a release.
+The [build script](../build.ps1) makes an unsigned Windows x64 executable and prints its SHA-256 checksum. Releases are manual. Creating or pushing a Git tag does not run the build.
+
+Run the [tests and install the build dependencies](../README.md#development) first. Pass the intended version without the leading `v` to set the Windows file and product versions. For example, build tag `v0.1.1` with the following command.
+
+```powershell
+.\build.ps1 -Version 0.1.1
+```
+
+Local builds without `-Version` use `0.0.0`.
 
 1. Confirm the tested commit and review the tracked files for local settings.
 2. Draft a [GitHub release](https://github.com/BasilFinn/noise-mixeer/releases) and create an unused tag targeting that commit.
-3. Attach `dist/PicoMixer.exe` and include its checksum, Windows x64 requirement and the Pico setup link. The source archive already contains `firmware/`. Keep logs, backups, personal settings and the virtual environment local.
+3. Attach `dist/NoiseMixeer.exe` and include its checksum, Windows x64 requirement and the Pico setup link. The source archive already contains `firmware/`. Keep logs, backups, personal settings and the virtual environment local.
 4. Review the draft before publishing.

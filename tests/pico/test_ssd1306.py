@@ -209,7 +209,7 @@ class OledTests(unittest.TestCase):
         display = self.driver()
         self.draw(display)
         display.show()
-        self.assertEqual(display.labels, ["PICO MIXER", "SSD1306", "0x3C", "75%"])
+        self.assertEqual(display.labels, ["NOISE MIXEER", "SSD1306", "0x3C", "75%"])
         data = b"".join(buf[1:] for _, buf in self.writes[-16:] if buf[0] == 0x40)
         self.assertEqual(len(data), 1024)
         self.assertEqual(data[:1], bytes([255]))
@@ -246,7 +246,7 @@ class OledTests(unittest.TestCase):
         old = mixer.view()
         mixer.replace([])
         ui.redraw(display, mixer.view(), old)
-        self.assertEqual(" ".join(display.labels[-4:]), "noise-mixeer not running on pc")
+        self.assertEqual(" ".join(display.labels[-4:]), "noise-mixeer host not detected")
         self.assertEqual(display.pixel(0, 42), 0)
 
     def test_offline_message_and_qr_on_all_layouts(self):
@@ -257,10 +257,10 @@ class OledTests(unittest.TestCase):
             display = SimpleNamespace(width=w, height=h, landscape=w > h, framebuffer=screen)
             offline = [None] * ui.visible_channels(display)
             self.assertEqual(ui.redraw(display, offline, None), [(0, 0, w, h)])
-            self.assertEqual(" ".join(screen.labels), "noise-mixeer not running on pc")
+            self.assertEqual(" ".join(screen.labels), "noise-mixeer host not detected")
             self.assertEqual(ui.redraw(display, offline, offline), [])
 
-            # Check every module including the white border against the verified QR.
+            # The verified QR opens https://github.com/BasilFinn/noise-mixeer/releases.
             side = 37 * scale
             x, y = cx - side // 2, cy - side // 2
             modules = bytearray()
@@ -274,7 +274,7 @@ class OledTests(unittest.TestCase):
                     else:
                         self.assertEqual(colors, {1})
             self.assertEqual(hashlib.sha256(modules).hexdigest(),
-                             "6d0979fb16a9a978aa1c34a96bf9dc2c0f7f3ccd309df92440e22a6cc06be2f3")
+                             "e23902358e25a8e8a2876efaaf14a5692f7c78d8a13e218fdbb7e08d80bfae9b")
             live = ui.Mixer(list(ui.DEMO), slots=len(offline)).view()
             self.assertEqual(ui.redraw(display, live, offline), [(0, 0, w, h)])
             expected = Frame(bytearray(w * h // 8), w, h, screen.fmt)

@@ -1,4 +1,4 @@
-"""Run the Pico mixer from RAM and synchronize Windows master audio."""
+"""Run the master-volume example from RAM and synchronize Windows master audio."""
 from pathlib import Path
 import time
 

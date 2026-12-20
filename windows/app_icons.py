@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import struct
 
-CACHE = Path(os.environ["LOCALAPPDATA"]) / "PicoMixer" / "icons"
+CACHE = Path(os.environ["LOCALAPPDATA"]) / "NoiseMixeer" / "icons"
 SIZE = 64  # Render oversampled before dithering the final 32x32 image.
 
 

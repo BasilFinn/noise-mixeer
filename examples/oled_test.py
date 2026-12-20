@@ -8,7 +8,7 @@ def draw_test(display):
     screen = display.framebuffer
     screen.fill(0)
     screen.rect(0, 0, display.width, display.height, 1)
-    screen.text("PICO MIXER", 24, 5, 1)
+    screen.text("NOISE MIXEER", 16, 5, 1)
     screen.hline(4, 16, display.width - 8, 1)
 
     # Same 32x32 horizontal bit order as the Windows ICON messages.

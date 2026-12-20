@@ -4,9 +4,9 @@
 
 Control Windows volume with a rotary encoder and see which app you're adjusting on an e-ink or OLED display. A Raspberry Pi Pico 2 handles the controls and display. The Windows tray app sends channel names, volume levels and icons over USB.
 
-**[Download PicoMixer.exe for Windows x64](https://github.com/BasilFinn/noise-mixeer/releases/latest/download/PicoMixer.exe)** · [Release notes and SHA-256](https://github.com/BasilFinn/noise-mixeer/releases/latest)
+**[Windows x64 downloads, release notes and checksums](https://github.com/BasilFinn/noise-mixeer/releases)**
 
-The tray app runs without a Python installation. Save it in a writable folder and double-click it. The executable is unsigned. For a new Pico, follow the [first-time setup](#quick-start) below.
+Download the `.exe` under **Assets**, save it in a writable folder and double-click it. The tray app is unsigned and runs without a Python installation. For a new Pico, follow the [first-time setup](#quick-start) below.
 
 | Control | Action |
 | --- | --- |
@@ -40,7 +40,7 @@ The encoder and button use internal pull-ups. The onboard activity LED uses GP25
 
 ## Quick start
 
-If your Pico already runs Noise Mixeer, you only need the Windows download above. For a new board, download and extract the **Source code (zip)** from the [latest release](https://github.com/BasilFinn/noise-mixeer/releases/latest) or clone the repository. Run these commands in PowerShell from the repository root. The examples use [uv](https://docs.astral.sh/uv/) and Python 3.10 on Windows.
+If your Pico already runs Noise Mixeer, you only need the Windows download above. For a new board, download and extract **Source code (zip)** from the [releases page](https://github.com/BasilFinn/noise-mixeer/releases) or clone the repository. Run these commands in PowerShell from the repository root. The examples use [uv](https://docs.astral.sh/uv/) and Python 3.10 on Windows.
 
 ### 1. Set up the PC
 
@@ -56,7 +56,7 @@ uv pip install -r requirements.txt
 
 Choose `DISPLAY = "eink"` (default) or `DISPLAY = "oled"` in [firmware/display_config.py](firmware/display_config.py).
 
-Connect the Pico normally, with BOOTSEL released. If MicroPython already works, skip flashing. Quit Pico Mixer and disconnect MicroPico so the serial port is free. Connect only the intended board and back up any existing files you want to keep. The commands below replace the five matching files on the board, including `main.py`.
+Connect the Pico normally, with BOOTSEL released. If MicroPython already works, skip flashing. Quit Noise Mixeer and disconnect MicroPico so the serial port is free. Connect only the intended board and back up any existing files you want to keep. The commands below replace the five matching files on the board, including `main.py`.
 
 ```powershell
 mpremote connect list
@@ -64,11 +64,11 @@ mpremote cp firmware/display_config.py :display_config.py + cp firmware/epd.py :
 mpremote reset
 ```
 
-The Pico starts [firmware/main.py](firmware/main.py) automatically. Until the PC helper connects, the display shows `noise-mixeer not running on pc` and a QR code for this repository.
+The Pico starts [firmware/main.py](firmware/main.py) automatically. Until the PC helper connects, the display shows `noise-mixeer host not detected` and a QR code for the [releases page](https://github.com/BasilFinn/noise-mixeer/releases).
 
 ### 3. Start the mixer
 
-Double-click the downloaded `PicoMixer.exe` or run the tray app from source with the following command.
+Double-click the downloaded executable or run the tray app from source with the following command.
 
 ```powershell
 .\.venv\Scripts\pythonw.exe windows\mixer_tray.py
@@ -76,7 +76,7 @@ Double-click the downloaded `PicoMixer.exe` or run the tray app from source with
 
 Open the teal sliders icon in the Windows notification area. The Pico should show **Device** followed by apps with audio sessions. Turn the knob and check the Windows volume slider. For a console with connection logs, quit the tray app and run `python windows/mixer_bridge.py`.
 
-The source app uses [windows/channels.json](windows/channels.json). The packaged app uses `channels.json` beside `PicoMixer.exe`. See the [Windows guide](docs/windows.md) for filters, startup and troubleshooting.
+The source app uses [windows/channels.json](windows/channels.json). The packaged app uses `channels.json` beside `NoiseMixeer.exe`. See the [Windows guide](docs/windows.md) for filters, startup and troubleshooting.
 
 ## Development
 
@@ -86,7 +86,7 @@ Run the tests from the repository root on Windows. They don't need a connected P
 .\.venv\Scripts\python.exe -m unittest
 ```
 
-To build `dist/PicoMixer.exe`, quit the tray app first.
+To build `dist/NoiseMixeer.exe`, quit the tray app first.
 
 ```powershell
 uv pip install -r requirements-build.txt

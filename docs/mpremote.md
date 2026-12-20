@@ -1,6 +1,6 @@
 # Pico command reference
 
-Run these commands in PowerShell from the repository root with the virtual environment active. Quit Pico Mixer and disconnect MicroPico before opening the serial port.
+Run these commands in PowerShell from the repository root with the virtual environment active. Quit Noise Mixeer and disconnect MicroPico before opening the serial port.
 
 | Command | Purpose |
 | --- | --- |

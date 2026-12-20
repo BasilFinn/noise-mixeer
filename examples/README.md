@@ -1,6 +1,6 @@
 # Hardware examples
 
-Run commands from the repository root with the virtual environment active. Quit Pico Mixer and disconnect MicroPico before running a test. The following examples use `mpremote run` so the installed startup file stays in place. After a test, press Ctrl+C if needed, run `mpremote reset` and restart the tray app.
+Run commands from the repository root with the virtual environment active. Quit Noise Mixeer and disconnect MicroPico before running a test. The following examples use `mpremote run` so the installed startup file stays in place. After a test, press Ctrl+C if needed, run `mpremote reset` and restart the tray app.
 
 ## Simulated mixer
 
@@ -35,7 +35,7 @@ mpremote run examples/oled_test.py
 ```
 
 Expect 0x3c or 0x3d. If both respond, the driver uses 0x3c. The static
-test runs from RAM. Check all four edges of the border, PICO MIXER, a
+test runs from RAM. Check all four edges of the border, NOISE MIXEER, a
 right-facing play symbol, SSD1306, the detected address and a 75% bar.
 If upside down, change OLED_ROTATION to 180 in `firmware/display_config.py`, copy it
 again and rerun the test. No PC helper or e-ink changes are required.

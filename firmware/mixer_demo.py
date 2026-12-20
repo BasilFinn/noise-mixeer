@@ -309,7 +309,7 @@ def draw_offline(display):
         screen.text(title, (w - len(title) * 8) // 2, 4, 1)
         screen.hline(4, 15, w - 8, 1)
         cx = (w - 44) // 2
-        for i, line in enumerate(("not", "running", "on pc")):
+        for i, line in enumerate(("host", "not", "detected")):
             screen.text(line, cx - 4 * len(line), 24 + i * 12, 1)
         draw_repo_qr(screen, w - 24, 40, 1)
         return
@@ -317,11 +317,11 @@ def draw_offline(display):
     if display.landscape:
         cx, cy = (w - h) // 2, h // 2
         draw_repo_qr(screen, w - h // 2, cy, 3)
-        lines = ("not running on pc",)
+        lines = ("host not detected",)
     else:
         cx, cy = w // 2, h // 4
         draw_repo_qr(screen, cx, h * 2 // 3, 3)
-        lines = ("not running", "on pc")
+        lines = ("host", "not detected")
     screen.fill_rect(cx - 56, cy - 22, 112, 22, 0)
     screen.text(title, cx - 4 * len(title), cy - 15, 1)
     for i, line in enumerate(lines):

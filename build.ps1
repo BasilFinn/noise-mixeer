@@ -1,23 +1,53 @@
+param(
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')]
+    [string]$Version = '0.0.0'
+)
+
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
     $python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
     if (-not (Test-Path -LiteralPath $python)) { throw 'Run uv venv first.' }
-    if ((Test-Path -LiteralPath 'dist\PicoMixer.exe') -and
-        (Get-Process -Name PicoMixer -ErrorAction SilentlyContinue)) {
-        throw 'Quit Pico Mixer before rebuilding.'
+    if ((Test-Path -LiteralPath 'dist\NoiseMixeer.exe') -and
+        (Get-Process -Name NoiseMixeer -ErrorAction SilentlyContinue)) {
+        throw 'Quit Noise Mixeer before rebuilding.'
     }
     New-Item -ItemType Directory -Path build -Force | Out-Null
     Push-Location -LiteralPath 'windows'
     try {
-        & $python -c "from mixer_tray import tray_image; tray_image().save('../build/PicoMixer.ico', sizes=[(n,n) for n in (16,24,32,48,64,128)])"
+        & $python -c "from mixer_tray import tray_image; tray_image().save('../build/NoiseMixeer.ico', sizes=[(n,n) for n in (16,24,32,48,64,128)])"
         if ($LASTEXITCODE) { throw 'Icon generation failed.' }
     } finally {
         Pop-Location
     }
-    & $python -m PyInstaller --noconfirm --onefile --windowed --name PicoMixer --specpath build --icon "$PSScriptRoot\build\PicoMixer.ico" --hidden-import pystray._win32 --exclude-module tkinter --log-level WARN windows\mixer_tray.py
+    # Windows Explorer and Task Manager read these fields from the executable.
+    $parts = ([version]$Version).ToString(3).Replace('.', ', ') + ', 0'
+    @"
+VSVersionInfo(
+    ffi=FixedFileInfo(filevers=($parts), prodvers=($parts), fileType=1),
+    kids=[
+        StringFileInfo([StringTable('040904B0', [
+            StringStruct('FileDescription', 'Noise Mixeer'),
+            StringStruct('ProductName', 'Noise Mixeer'),
+            StringStruct('InternalName', 'NoiseMixeer'),
+            StringStruct('OriginalFilename', 'NoiseMixeer.exe'),
+            StringStruct('FileVersion', '$Version'),
+            StringStruct('ProductVersion', '$Version')
+        ])]),
+        VarFileInfo([VarStruct('Translation', [1033, 1200])])
+    ]
+)
+"@ | Set-Content -LiteralPath build\version.txt -Encoding Ascii
+    $options = @(
+        '--noconfirm', '--onefile', '--windowed', '--name', 'NoiseMixeer',
+        '--specpath', 'build', '--icon', "$PSScriptRoot\build\NoiseMixeer.ico",
+        '--version-file', "$PSScriptRoot\build\version.txt",
+        '--hidden-import', 'pystray._win32', '--exclude-module', 'tkinter',
+        '--log-level', 'WARN', 'windows\mixer_tray.py'
+    )
+    & $python -m PyInstaller @options
     if ($LASTEXITCODE) { throw 'Packaging failed.' }
-    Get-FileHash -Algorithm SHA256 -LiteralPath dist\PicoMixer.exe | Format-List
+    Get-FileHash -Algorithm SHA256 -LiteralPath dist\NoiseMixeer.exe | Format-List
 } finally {
     Pop-Location
 }
