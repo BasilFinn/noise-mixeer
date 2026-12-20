@@ -24,6 +24,7 @@ class DemoTests(unittest.TestCase):
         class FrameBuffer:
             def __init__(self, data, width, height, fmt):
                 self.data = data
+                self.fmt = fmt
 
         modules = {"machine": Mock(), "framebuf": Mock(FrameBuffer=FrameBuffer)}
         with patch.dict("sys.modules", modules), patch.multiple(
@@ -35,6 +36,8 @@ class DemoTests(unittest.TestCase):
                 self.assertEqual((display.width, display.height), expected)
                 self.assertIs(display.framebuffer, display)
                 self.assertIs(display.data, display.buffer)
+                fb = modules["framebuf"]
+                self.assertIs(display.fmt, fb.MONO_VLSB if horizontal else fb.MONO_HLSB)
                 self.assertEqual(len(display.buffer), 4736)
                 self.assertFalse(display.fast_refresh)
                 self.assertTrue(display.needs_idle_refresh)
@@ -42,6 +45,23 @@ class DemoTests(unittest.TestCase):
                     self.assertTrue(callable(method))
             modules["machine"].I2C.assert_not_called()
             time.sleep_ms.assert_not_called()
+
+    def test_landscape_transfer_matches_clockwise_rotation(self):
+        modules = {"machine": Mock(), "framebuf": Mock(FrameBuffer=object)}
+        with patch.dict("sys.modules", modules), patch.multiple(
+                time, create=True, sleep_ms=Mock(), ticks_ms=lambda: 0, ticks_diff=int.__sub__):
+            from epd import _landscape_steps
+        screen = panel()
+        screen.timing = False
+        screen.buffer = bytearray((i * 37 + i // 296) % 256 for i in range(4736))
+        for first, end, top, bottom in ((0, 16, 0, 296), (3, 5, 33, 41), (0, 1, 3, 71)):
+            blocks = []
+            list(_landscape_steps(screen, lambda b: blocks.append(bytes(b)),
+                                  first, end, top, bottom))
+            expected = bytes(screen.buffer[(15 - col) * 296 + x]
+                             for x in range(top, bottom) for col in range(first, end))
+            self.assertEqual(b"".join(blocks), expected)
+            self.assertTrue(all(0 < len(b) <= 256 for b in blocks))
 
     def test_idle_cleanup_only_after_threshold_and_inactivity(self):
         screen = panel()
@@ -99,10 +119,15 @@ class DemoTests(unittest.TestCase):
         old = m.view()
         screen = panel()
         m.act("volume", 1)
-        self.assertEqual(ui.redraw(screen, m.view(), old), [(0, 0, 74, 128)])
+        self.assertEqual(ui.redraw(screen, m.view(), old), [(33, 89, 41, 97)])
+        old = m.view()
+        m.act("volume", 1)
+        self.assertEqual(ui.redraw(screen, m.view(), old),
+                         [(31, 71, 32, 78), (33, 89, 41, 97)])
         old = m.view()
         m.act("select", 1)
-        self.assertEqual(len(ui.redraw(screen, m.view(), old)), 2)
+        self.assertEqual(ui.redraw(screen, m.view(), old),
+                         [(3, 1, 71, 6), (77, 1, 145, 6)])
         m.act("select", 99)
         self.assertEqual(m.view()[-1][0], "system")
         m.act("select", -99)
@@ -116,10 +141,21 @@ class DemoTests(unittest.TestCase):
             old = m.view()
             for i in range(count):
                 m.act("mute")
-                bounds = (i * 296 // count, 0, (i + 1) * 296 // count, 128)
+                center = (i * 296 // count + (i + 1) * 296 // count) // 2
+                bounds = (center - 19, 105, center + 19, 121)
                 self.assertEqual(ui.redraw(screen, m.view(), old), [bounds])
                 m.act("select", 1)
                 old = m.view()
+
+    def test_percent_width_transition_clears_previous_label(self):
+        m = self.mixer
+        m.act("volume", 60)
+        for horizontal, bounds in ((True, (21, 89, 53, 97)), (False, (93, 34, 125, 42))):
+            for step in (-1, 1):
+                old = m.view()
+                m.act("volume", step)
+                regions = ui.redraw(panel(horizontal), m.view(), old)
+                self.assertEqual(regions[-1], bounds)
 
     def test_layout_bounds(self):
         for count in (3, 4, 5):
@@ -198,8 +234,11 @@ class DemoTests(unittest.TestCase):
                 patch.object(display_config, "DISPLAY", "eink"):
             with patch("builtins.print"), self.assertRaises(EndDemo):
                 ui.run()
-        self.assertEqual(len(events), 2)
-        self.assertGreaterEqual(events[0][0], 700)
-        self.assertGreaterEqual(events[1][0] - events[0][0], 600)
-        self.assertEqual(events[1][1], [(0, 0, 74, 128)])
+        # First click starts promptly. Two more clicks arrive while BUSY.
+        self.assertEqual(len(events), 3)
+        self.assertTrue(100 <= events[0][0] < 200)
+        for i in (1, 2):
+            self.assertGreaterEqual(events[i][0] - events[i - 1][0], 500)
+        self.assertEqual(events[1][1], [(31, 71, 32, 78), (33, 89, 41, 97)])
+        self.assertEqual(events[2][1], [(32, 71, 33, 78), (33, 89, 41, 97)])
         screen.idle_steps.assert_called_once_with(False)

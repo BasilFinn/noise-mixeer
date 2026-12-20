@@ -1,4 +1,5 @@
 """Shared Pico controls and display. Run directly for the simulated mixer."""
+import time
 from time import ticks_ms, ticks_diff, ticks_add
 from display_config import create_display, EINK_CHANNELS
 
@@ -11,8 +12,9 @@ COUNTS_PER_DETENT = 4
 DEBOUNCE_MS = 35
 SHORT_PRESS_MS = 600
 
-IDLE_MS = 400
-MIN_UPDATE_MS = 600
+IDLE_MS = 0         # Optional delay after the last input before drawing.
+MIN_UPDATE_MS = 0   # BUSY still prevents overlapping e-ink updates.
+EINK_TIMINGS = False  # Print per-stage microseconds for partial updates.
 SLEEP_AFTER_MS = 5000
 PARTIALS_BEFORE_FULL = 30
 FAKE_CONNECTED = True
@@ -116,46 +118,121 @@ def draw_icon(screen, x, y, tile):
     screen.line(x + 24, y + 16, x + 21, y + 21, 0)
 
 
-def draw_column(screen, left, right, height, row):
-    width = right - left
-    center = left + width // 2
-    screen.fill_rect(left, 0, width, height, 1)
-    if row is not None:
-        _, name, volume, muted, selected, tile = row
-        screen.vline(right - 1, 10, height - 20, 0)
-        if selected:
-            screen.fill_rect(left + 3, 1, width - 6, 5, 0)
-        draw_icon(screen, center - 16, 12, tile)
-        label = name[:(width - 6) // 8]
-        screen.text(label, center - 4 * len(label), 51, 0)
-        screen.rect(left + 5, 69, width - 10, 11, 0)
-        if volume:
-            screen.fill_rect(left + 7, 71, max(1, (width - 14) * volume // 100), 7, 0)
-        percent = str(volume) + "%"
-        screen.text(percent, center - 4 * len(percent), 89, 0)
-        if muted:
-            screen.fill_rect(center - 19, 105, 38, 16, 0)
-            screen.text("MUTE", center - 16, 109, 1)
+def bar_length(volume, span, landscape):
+    length = span * volume // 100
+    return max(1, length) if landscape and volume else length
 
 
-def draw_row(screen, top, width, height, row):
-    screen.fill_rect(0, top, width, height, 1)
+def update_percent(screen, regions, anchor, y, volume, old, centered):
+    label = str(volume) + "%"
+    before = str(old) + "%" if old is not None else ""
+    factor = 4 if centered else 8
+    x = anchor - factor * len(label)
+    if before and len(label) == len(before):
+        # Same alignment: leave the unchanged prefix and suffix alone.
+        first, end = 0, len(label)
+        while first < end and before[first] == label[first]:
+            first += 1
+        while end > first and before[end - 1] == label[end - 1]:
+            end -= 1
+        x += first * 8
+        label = label[first:end]
+        left, width = x, len(label) * 8
+    else:
+        # Digit-count transitions can move every glyph, including the %.
+        length = max(len(label), len(before))
+        left, width = anchor - factor * length, length * 8
+    if before:
+        screen.fill_rect(left, y, width, 8, 1)
+        regions.append((left, y, left + width, y + 8))
+    screen.text(label, x, y, 0)
+
+
+def draw_eink(display, bounds, row, previous, regions):
+    """Only repaint a whole slot when a channel enters or leaves it."""
+    screen = display.framebuffer
+    left, top, right, bottom = bounds
+    width, height = right - left, bottom - top
+    landscape = display.landscape
+    fresh = row is None or previous is None or row[0] != previous[0]
+    if fresh:
+        screen.fill_rect(left, top, width, height, 1)
+        regions.append(bounds)
     if row is None:
         return
-    key, name, volume, muted, selected, tile = row
-    y = top + (height - 48) // 2
-    screen.hline(8, top + height - 1, width - 12, 0)
-    if selected:
-        screen.fill_rect(0, top + 3, 5, height - 6, 0)
-    draw_icon(screen, 9, y, tile)
-    screen.text(name[:(width - 46) // 8], 46, y + 2, 0)
-    if muted:
-        screen.text("MUTE", 46, y + 21, 0)
-    label = str(volume) + "%"
-    screen.text(label, width - 3 - 8 * len(label), y + 21, 0)
-    screen.rect(9, y + 38, width - 12, 10, 0)
-    if volume:
-        screen.fill_rect(11, y + 40, (width - 16) * volume // 100, 6, 0)
+
+    _, name, volume, muted, selected, tile = row
+    if landscape:
+        center = left + width // 2
+        ix, iy = center - 16, 12
+        bx, by, span, thickness = left + 7, 71, width - 14, 7
+        anchor, text_y = center, 89
+        if fresh:
+            screen.vline(right - 1, 10, height - 20, 0)
+            screen.rect(left + 5, 69, width - 10, 11, 0)
+    else:
+        ix, iy = 9, top + (height - 48) // 2
+        bx, by, span, thickness = 11, iy + 40, width - 16, 6
+        anchor, text_y = right - 3, iy + 21
+        if fresh:
+            screen.hline(8, bottom - 1, width - 12, 0)
+            screen.rect(9, iy + 38, width - 12, 10, 0)
+
+    if fresh or selected != previous[4]:
+        if landscape:
+            marker = (left + 3, 1, right - 3, 6)
+        else:
+            marker = (0, top + 3, 5, bottom - 3)
+        x, y, x2, y2 = marker
+        screen.fill_rect(x, y, x2 - x, y2 - y, 0 if selected else 1)
+        if not fresh:
+            regions.append(marker)
+
+    if fresh or tile != previous[5]:
+        if not fresh:
+            screen.fill_rect(ix, iy, ICON_SIZE, ICON_SIZE, 1)
+            regions.append((ix, iy, ix + ICON_SIZE, iy + ICON_SIZE))
+        draw_icon(screen, ix, iy, tile)
+
+    if fresh or name != previous[1]:
+        if landscape:
+            label = name[:(width - 6) // 8]
+            x, y = center - 4 * len(label), 51
+            start, end = left + 1, right - 1
+        else:
+            label = name[:(width - 46) // 8]
+            x, y = 46, iy + 2
+            start, end = x, right
+        if not fresh:
+            screen.fill_rect(start, y, end - start, 8, 1)
+            regions.append((start, y, end, y + 8))
+        screen.text(label, x, y, 0)
+
+    if fresh or muted != previous[3]:
+        if landscape:
+            screen.fill_rect(center - 19, 105, 38, 16, 0 if muted else 1)
+            if muted:
+                screen.text("MUTE", center - 16, 109, 1)
+            indicator = (center - 19, 105, center + 19, 121)
+        else:
+            screen.fill_rect(46, iy + 21, 32, 8, 1)
+            if muted:
+                screen.text("MUTE", 46, iy + 21, 0)
+            indicator = (46, iy + 21, 78, iy + 29)
+        if not fresh:
+            regions.append(indicator)
+
+    if fresh or volume != previous[2]:
+        old = None if fresh else previous[2]
+        before = bar_length(old or 0, span, landscape)
+        after = bar_length(volume, span, landscape)
+        if before != after:
+            x = bx + min(before, after)
+            size = abs(after - before)
+            screen.fill_rect(x, by, size, thickness, 0 if before < after else 1)
+            if not fresh:
+                regions.append((x, by, x + size, by + thickness))
+        update_percent(screen, regions, anchor, text_y, volume, old, landscape)
 
 
 def compact_layout(display):
@@ -215,14 +292,16 @@ def redraw(display, rows, previous):
             continue
         if display.landscape and not compact:
             left, right = i * width // slots, (i + 1) * width // slots
-            draw_column(screen, left, right, height, row)
-            regions.append((left, 0, right, height))
+            bounds = (left, 0, right, height)
         else:
             row_height = height // slots
             top = i * row_height
-            draw = draw_compact if compact else draw_row
-            draw(screen, top, width, row_height, row)
-            regions.append((0, top, width, top + row_height))
+            bounds = (0, top, width, top + row_height)
+        if compact:
+            draw_compact(screen, top, width, row_height, row)
+            regions.append(bounds)
+        else:
+            draw_eink(display, bounds, row, None if full else previous[i], regions)
     return [(0, 0, width, height)] if full else regions
 
 
@@ -309,6 +388,14 @@ class EinkRefresh:
             if self.action == "partial":
                 self.displayed = self.target
                 self.partials += 1
+                if EINK_TIMINGS:
+                    d = self.display
+                    d.timing = False
+                    total = ticks_diff(time.ticks_us(), self.begin_us)
+                    print("EPD us draw=%d rotate=%d spi=%d panel=%d total=%d" %
+                          (self.draw_us, d.rotation_us, d.spi_us, d.panel_us, total))
+            elif self.action == "wake" and EINK_TIMINGS:
+                print("EPD us wake=%d" % ticks_diff(time.ticks_us(), self.begin_us))
             elif self.action == "clean":
                 self.partials = 0
             if DEBUG:
@@ -346,15 +433,23 @@ class EinkRefresh:
                 self.dirty = False
             elif not self.awake:
                 self.action = "wake"
+                if EINK_TIMINGS:
+                    self.begin_us = time.ticks_us()
                 self.work = self.display.wake_steps()
             else:
+                if EINK_TIMINGS:
+                    self.begin_us = time.ticks_us()
                 regions = redraw(self.display, self.target, self.displayed)
+                if EINK_TIMINGS:
+                    self.draw_us = ticks_diff(time.ticks_us(), self.begin_us)
+                    self.display.rotation_us = self.display.spi_us = 0
+                    self.display.timing = True
                 self.action = "partial"
                 self.work = self.display.partial_steps(regions)
                 self.dirty = False
                 self.last_update = now
                 if DEBUG:
-                    print("EPD changed channels", len(regions))
+                    print("EPD changed regions", len(regions))
         elif self.awake and not self.dirty and idle >= SLEEP_AFTER_MS:
             clean = self.partials >= PARTIALS_BEFORE_FULL
             self.last_update = None

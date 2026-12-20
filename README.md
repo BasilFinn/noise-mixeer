@@ -7,11 +7,11 @@ Both panels can remain connected. The Pico initializes only the selected
 driver. The OLED scans I2C0 on GP4/GP5 and supports rotation 0 or 180.
 The Windows helper and USB protocol are identical for both displays.
 
-For a board with phase 2 installed, quit Pico Mixer and disconnect
+For a board with phase 2 or 3 installed, quit Pico Mixer and disconnect
 MicroPico. In the project folder with the virtual environment active, run
 
 ```powershell
-mpremote cp ssd1306.py :ssd1306.py + cp mixer_demo.py :mixer_demo.py + cp display_config.py :display_config.py
+mpremote cp ssd1306.py :ssd1306.py + cp epd.py :epd.py + cp mixer_demo.py :mixer_demo.py + cp display_config.py :display_config.py
 mpremote reset
 Start-Process -FilePath .\dist\PicoMixer.exe -WindowStyle Hidden
 ```
@@ -31,7 +31,28 @@ The OLED shows two 32-pixel rows with a selection stripe, icon, name,
 percentage and bar. A boxed M marks mute. Hold and turn to scroll through
 more channels. Updates begin immediately and send only changed pages.
 An unchanged screen stays lit in this phase. Idle protection is pending.
-E-ink retains the existing delayed partial refresh and cleanup schedule.
+
+### E-ink update timing
+
+The mixer starts a partial update as soon as the controller is ready.
+Volume changes send only the affected digits and the strip between the
+old and new bar ends, rounded to the SSD1680's byte boundaries. Selection
+and mute have separate regions. The Pico continues to process input
+while the panel is busy and draws the newest pending values next.
+Landscape uses vertical bytes in the same 4736-byte framebuffer so the
+Pico can rotate the image without reading each pixel individually.
+
+In mixer_demo.py, `IDLE_MS` and `MIN_UPDATE_MS` both default to zero.
+The panel's BUSY signal still limits the update rate. After five idle
+seconds the controller sleeps, cleaning the screen first if at least
+30 partial updates have accumulated.
+
+To measure your panel, select e-ink and install the files above, then
+quit the tray app. Set `EINK_TIMINGS = True` locally in mixer_demo.py
+and run `mpremote run mixer_demo.py`. Turn the knob and read the timings
+in microseconds. Wake is separate. Total includes drawing, rotation,
+SPI writes, panel activation and the wait for BUSY to clear, plus loop
+overhead. Press Ctrl+C, run `mpremote reset` and restart Pico Mixer.
 
 ## Display phase 2 — standalone SSD1306 test
 
@@ -90,8 +111,8 @@ Start-Process -FilePath .\dist\PicoMixer.exe -WindowStyle Hidden
 ```
 
 Check the channel order and icons, turn to adjust, hold and turn to select,
-then tap twice to mute and unmute. Check the final value after a 400 ms
-pause. Wait five seconds and turn again to test wake-up. The e-ink
+then tap twice to mute and unmute. Check that the final value matches
+Windows. Wait five seconds and turn again to test wake-up. The e-ink
 image remains visible in deep sleep. Cleanup runs at idle after 30 partial
 refreshes. The OLED should remain untouched.
 
@@ -188,7 +209,8 @@ It waits for the mixer greeting before sending anything. The Pico shows
 Device first, then apps allowed by channels.json. Turn for volume, hold and
 turn to select, and tap to mute or unmute. The percentage is retained when
 muted. Sessions grouped under one process all receive the same adjustment.
-Windows is authoritative. The e-ink panel waits for 400 ms of knob inactivity.
+Windows is authoritative. The e-ink panel can skip intermediate values
+while you turn quickly.
 
 ### Application icons
 
@@ -324,7 +346,7 @@ seven fake channels. It does not communicate with Windows audio.
 Ctrl+C stops it. Run windows_mixer.py again to restore master control.
 
 1. Device starts selected at 40%. Chrome, Spotify and muted Discord follow.
-2. Turn a few clicks, pause 400 ms and check that only Device updates.
+2. Turn a few clicks and check that only the Device percentage and bar change.
 3. Hold and turn one click. Release and check that Chrome is selected
    without toggling mute. Tap to mute, then tap again to unmute.
 4. Scroll past Discord to see the remaining channels. Wait five seconds

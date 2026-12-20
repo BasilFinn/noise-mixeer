@@ -88,7 +88,7 @@ class IconTests(unittest.TestCase):
         self.assertFalse(link.receive(mixer, msg, 6))
         screen = Mock(width=296, height=128, landscape=True)
         with patch.dict("sys.modules", {"framebuf": Mock()}):
-            self.assertEqual(ui.redraw(screen, mixer.view(), old), [(74, 0, 148, 128)])
+            self.assertEqual(ui.redraw(screen, mixer.view(), old), [(95, 12, 127, 44)])
             self.assertEqual(screen.framebuffer.blit.call_args.args[1:], (95, 12))
         mixer.replace(mixer.channels[:1])
         self.assertFalse(mixer.icons)
