@@ -23,3 +23,29 @@ launcher after reconnecting the Pico or editing the firmware files.
 To run independently of Windows audio, stop the launcher and use
 `mpremote cp epd.py :epd.py` followed by `mpremote run main.py`.
 Standalone mode starts at zero and pressing resets the value to zero.
+
+## Phase 1 hardware test
+
+Stop windows_mixer.py with Ctrl+C and disconnect MicroPico. Use the
+project terminal with the virtual environment active.
+
+```powershell
+mpremote connect list
+mpremote cp epd.py :epd.py
+mpremote run mixer_demo.py
+```
+
+Use only the mixer Pico or add `connect COM4` after `mpremote` in both
+commands if the mixer is listed on COM4. The demo runs in RAM and has
+seven fake channels. It does not communicate with Windows audio.
+Ctrl+C stops it. Run windows_mixer.py again to restore master control.
+
+1. Device starts selected at 40%. Chrome, Spotify and muted Discord follow.
+2. Turn a few clicks, pause 400 ms and check that only Device updates.
+3. Hold and turn one click. Release and check that Chrome is selected
+   without toggling mute. Tap to mute, then tap again to unmute.
+4. Scroll past Discord to see the remaining channels. Wait five seconds
+   and turn again to check wake-up. The panel cleans after 30 partial
+   updates at the next idle period.
+5. To test other layouts change ROWS to 3 or 5. Set FAKE_CONNECTED to False
+   to preview the disconnected screen. Rerun the demo after edits.
