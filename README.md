@@ -4,6 +4,10 @@
 
 Control Windows volume with a rotary encoder and see which app you're adjusting on an e-ink or OLED display. A Raspberry Pi Pico 2 handles the controls and display. The Windows tray app sends channel names, volume levels and icons over USB.
 
+**[Download PicoMixer.exe for Windows x64](https://github.com/BasilFinn/noise-mixeer/releases/latest/download/PicoMixer.exe)** · [Release notes and SHA-256](https://github.com/BasilFinn/noise-mixeer/releases/latest)
+
+The tray app runs without a Python installation. Save it in a writable folder and double-click it. The executable is unsigned. For a new Pico, follow the [first-time setup](#quick-start) below.
+
 | Control | Action |
 | --- | --- |
 | Turn | Adjust the selected volume from 0 to 100% |
@@ -36,7 +40,7 @@ The encoder and button use internal pull-ups. The onboard activity LED uses GP25
 
 ## Quick start
 
-Run these commands in PowerShell from the repository root. The examples use [uv](https://docs.astral.sh/uv/) and Python 3.10 on Windows.
+If your Pico already runs Noise Mixeer, you only need the Windows download above. For a new board, download and extract the **Source code (zip)** from the [latest release](https://github.com/BasilFinn/noise-mixeer/releases/latest) or clone the repository. Run these commands in PowerShell from the repository root. The examples use [uv](https://docs.astral.sh/uv/) and Python 3.10 on Windows.
 
 ### 1. Set up the PC
 
@@ -63,6 +67,8 @@ mpremote reset
 The Pico starts [firmware/main.py](firmware/main.py) automatically. Until the PC helper connects, the display shows `noise-mixeer not running on pc` and a QR code for this repository.
 
 ### 3. Start the mixer
+
+Double-click the downloaded `PicoMixer.exe` or run the tray app from source with the following command.
 
 ```powershell
 .\.venv\Scripts\pythonw.exe windows\mixer_tray.py
