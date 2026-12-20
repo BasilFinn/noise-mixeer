@@ -1,6 +1,6 @@
 # Pico Windows volume mixer
 
-## Display phase 3 — live OLED or e-ink
+## Display phase 4 — live mixer with OLED idle protection
 
 Choose `DISPLAY = "oled"` or `DISPLAY = "eink"` in display_config.py.
 Both panels can remain connected. The Pico initializes only the selected
@@ -11,7 +11,7 @@ For a board with phase 2 or 3 installed, quit Pico Mixer and disconnect
 MicroPico. In the project folder with the virtual environment active, run
 
 ```powershell
-mpremote cp ssd1306.py :ssd1306.py + cp epd.py :epd.py + cp mixer_demo.py :mixer_demo.py + cp display_config.py :display_config.py
+mpremote cp ssd1306.py :ssd1306.py + cp epd.py :epd.py + cp display_config.py :display_config.py + cp mixer_demo.py :mixer_demo.py + cp mixer_pico.py :main.py
 mpremote reset
 Start-Process -FilePath .\dist\PicoMixer.exe -WindowStyle Hidden
 ```
@@ -30,7 +30,31 @@ Start-Process -FilePath .\dist\PicoMixer.exe -WindowStyle Hidden
 The OLED shows two 32-pixel rows with a selection stripe, icon, name,
 percentage and bar. A boxed M marks mute. Hold and turn to scroll through
 more channels. Updates begin immediately and send only changed pages.
-An unchanged screen stays lit in this phase. Idle protection is pending.
+
+### OLED idle protection
+
+The OLED dims after 30 seconds and turns off after five minutes. Both
+timers start with the last activity. The mixer keeps processing input
+and Windows updates while the display is off.
+
+Turn the knob, press the button or change a Windows volume or mute state
+to restore normal contrast. The first turn or tap still performs its usual
+action. Connecting or disconnecting the PC also wakes the display. Pings,
+icon transfers and routine channel list updates do not restart the timers.
+
+Edit these values in `display_config.py` and upload just that file as above.
+
+| Setting | Default | Meaning |
+|---|---:|---|
+| `OLED_CONTRAST` | 127 | Normal SSD1306 contrast setting, from 0 to 255 |
+| `OLED_DIM_PERCENT` | 15 | Percentage of normal contrast, rounded down |
+| `OLED_DIM_MS` | 30000 | Milliseconds before dimming |
+| `OLED_OFF_MS` | 300000 | Milliseconds before turning off |
+
+The dimmed setting is 19 by default. Perceived brightness varies by panel.
+To test, leave the mixer alone for 30 seconds, then turn one click and
+check that the display brightens and the volume changes. Leave it alone
+for five minutes, then change Windows master volume to check wake-up.
 
 ### E-ink update timing
 

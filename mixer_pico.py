@@ -30,6 +30,7 @@ class Link:
         self.seq = 0
         self.batch = None
         self.connected = False
+        self.activity = False
         self.saved_id = None
         self.last_poll = None
 
@@ -67,6 +68,8 @@ class Link:
                 volume = old[2]
             if ("MUTE", key) in self.pending or ("MUTE", key) in self.inflight:
                 mute = old[3]
+            if volume != old[2] or mute != old[3]:
+                self.activity = True
         return key, name, volume, mute
 
     def receive(self, mixer, line, now):
@@ -102,6 +105,8 @@ class Link:
                 mixer.selected = self.saved_id
                 mixer.scroll()
             self.saved_id = None
+            if not self.connected:
+                self.activity = True
             self.connected = True
             self.last_ping = now
             return True
@@ -134,6 +139,8 @@ class Link:
         return False
 
     def service(self, mixer, now):
+        # Redraws for icons and channel list churn should not wake the OLED.
+        self.activity = False
         if now == self.last_poll:
             return False
         self.last_poll = now
@@ -156,6 +163,7 @@ class Link:
         if self.connected and ticks_diff(now, self.last_ping) >= TIMEOUT_MS:
             self.saved_id = mixer.selected
             self.connected = False
+            self.activity = True
             self.pending.clear()
             self.inflight.clear()
             self.batch = None

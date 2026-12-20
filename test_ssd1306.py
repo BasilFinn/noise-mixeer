@@ -110,6 +110,81 @@ class OledTests(unittest.TestCase):
                 self.driver()
         self.assertEqual(self.writes, [])
 
+    def test_idle_transitions_preserve_image_and_send_commands_once(self):
+        display = self.driver()
+        display.pixel(12, 12, 1)
+        idle = ui.OledIdle(display, 100)
+        self.writes.clear()
+        for now in (100, 30099):
+            idle.tick(now, False)
+        self.assertFalse(self.writes)
+        for now in (30100, 30101, 300099):
+            idle.tick(now, False)
+        self.assertEqual(self.writes, [(0x3C, b"\x00\x81\x13")])
+        for now in (300100, 300101):
+            idle.tick(now, False)
+        self.assertEqual(self.writes[1:], [(0x3C, b"\x00\xae")])
+        idle.tick(300102, True)
+        idle.tick(300103, True)
+        self.assertEqual(self.writes[2:], [(0x3C, b"\x00\x81\x7f"), (0x3C, b"\x00\xaf")])
+        self.assertEqual(display.pixel(12, 12), 1)
+
+    def test_custom_contrast_and_idle_reset_across_tick_wrap(self):
+        with patch.multiple(display_config, DISPLAY="oled", OLED_CONTRAST=80,
+                            OLED_DIM_PERCENT=25, OLED_DIM_MS=10, OLED_OFF_MS=40), \
+                patch.object(ui, "ticks_diff", lambda a, b: (a - b + 128) % 256 - 128):
+            display = display_config.create_display()
+            self.assertIn(bytes([0x81, 80]), self.writes[0][1])
+            idle = ui.OledIdle(display, 250)
+            self.writes.clear()
+            idle.tick(3, False)
+            self.assertFalse(self.writes)
+            idle.tick(4, False)
+            idle.tick(5, True)
+            idle.tick(14, False)
+            self.assertEqual(self.writes, [(0x3C, bytes([0, 0x81, 20])),
+                                           (0x3C, bytes([0, 0x81, 80]))])
+            idle.tick(45, False)
+            self.assertEqual(self.writes[-1], (0x3C, b"\x00\xae"))
+
+    def test_button_press_and_encoder_edge_wake_without_swallowing_input(self):
+        pins = {}
+        now = 0
+
+        def pin(number, *args, **kwargs):
+            pins[number] = Mock(return_value=1)
+            return pins[number]
+
+        def clock():
+            nonlocal now
+            if now == 2:
+                pins[12].return_value = 0
+            if now == 3:
+                pins[12].return_value = 1
+            if now == 6:
+                ui.pending = 1
+            if now == 7:
+                ui.pending = ui.COUNTS_PER_DETENT - 1
+            if now == 8:
+                raise StopIteration
+            now += 1
+            return (0, 100, 200, 240, 280, 400, 450, 470)[now - 1]
+
+        screen = self.driver()
+        actions = []
+        machine = Mock(Pin=Mock(side_effect=pin))
+        machine.Pin.IRQ_RISING = 1
+        machine.Pin.IRQ_FALLING = 2
+        with patch.dict(sys.modules, {"machine": machine}), \
+                patch.multiple(display_config, create_display=lambda: screen,
+                               OLED_DIM_MS=25, OLED_OFF_MS=75), \
+                patch.multiple(ui, ticks_ms=clock, pending=0, DEBUG=False), \
+                patch.object(ui.Mixer, "act", side_effect=lambda *args: actions.append(args)), \
+                patch.object(screen, "wake", side_effect=lambda: actions.append(("wake", now))):
+            with self.assertRaises(StopIteration):
+                ui.run()
+        self.assertEqual(actions, [("wake", 3), ("mute",), ("wake", 7), ("volume", 1)])
+
     def test_one_page_per_step(self):
         display = self.driver()
         self.assertIs(display.framebuffer, display)

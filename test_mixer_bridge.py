@@ -55,9 +55,26 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(self.writer, ["PONG"])
         self.link.service(self.mixer, 6600)
         self.assertFalse(self.mixer.channels)
+        self.assertTrue(self.link.activity)
         self.assertEqual(self.writer[-1], "HELLO|1")
+        self.link.service(self.mixer, 6601)
         self.deliver(packet(self.channels))
+        self.assertTrue(self.link.activity)
         self.assertEqual(self.mixer.selected, "chrome")
+
+    def test_only_real_volume_and_mute_changes_count_as_idle_activity(self):
+        self.link.service(self.mixer, 1)
+        self.deliver("PING\nV|device|40|0\nICON|chrome|" + "00" * 128)
+        self.deliver(packet(self.channels))
+        self.assertFalse(self.link.activity)
+        self.deliver("V|chrome|65|0")
+        self.assertTrue(self.link.activity)
+        self.link.service(self.mixer, 2)
+        self.deliver("V|chrome|65|1")
+        self.assertTrue(self.link.activity)
+        self.link.service(self.mixer, 3)
+        self.deliver(packet(self.channels))
+        self.assertTrue(self.link.activity)
 
     def test_coalesce_and_preserve_last_turn(self):
         self.mixer.act("volume")

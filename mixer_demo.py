@@ -1,7 +1,7 @@
 """Shared Pico controls and display. Run directly for the simulated mixer."""
 import time
 from time import ticks_ms, ticks_diff, ticks_add
-from display_config import create_display, EINK_CHANNELS
+import display_config as config
 
 TURN = "volume"
 HELD_TURN = "select"
@@ -34,7 +34,7 @@ DEMO = (
 
 
 class Mixer:
-    def __init__(self, channels, link=None, slots=EINK_CHANNELS):
+    def __init__(self, channels, link=None, slots=config.EINK_CHANNELS):
         self.slots = slots
         self.link = link
         self.icons = {}
@@ -243,7 +243,7 @@ def compact_layout(display):
 def visible_channels(display):
     if compact_layout(display):
         return max(1, display.height // ICON_SIZE)
-    return EINK_CHANNELS
+    return config.EINK_CHANNELS
 
 
 def draw_compact(screen, top, width, height, row):
@@ -341,6 +341,33 @@ class Controls:
                 self.turned |= self.down
                 mixer.act(HELD_TURN if self.down else TURN, steps)
         return bool(counts)
+
+
+class OledIdle:
+    """Adjust contrast and power without clearing the OLED's display RAM."""
+
+    def __init__(self, display, now):
+        self.display = display
+        self.last_activity = now
+        self.dimmed = self.off = False
+
+    def tick(self, now, active):
+        if active:
+            self.last_activity = now
+            if self.dimmed:
+                self.display.set_contrast(config.OLED_CONTRAST)
+                self.dimmed = False
+            if self.off:
+                self.display.wake()
+                self.off = False
+        elif not self.off:
+            idle = ticks_diff(now, self.last_activity)
+            if idle >= config.OLED_OFF_MS:
+                self.display.sleep()
+                self.off = True
+            elif not self.dimmed and idle >= config.OLED_DIM_MS:
+                self.display.set_contrast(config.OLED_CONTRAST * config.OLED_DIM_PERCENT // 100)
+                self.dimmed = True
 
 
 class FastRefresh:
@@ -475,15 +502,17 @@ def run(link=None):
     b = Pin(11, Pin.IN, Pin.PULL_UP)
     button = Pin(12, Pin.IN, Pin.PULL_UP)
     led = Pin(25, Pin.OUT, value=0)
-    display = create_display()
+    display = config.create_display()
     slots = visible_channels(display)
     mixer = Mixer(list(DEMO) if FAKE_CONNECTED and not link else [], link, slots)
     controls = Controls()
     blink = ticks_ms()
     if display.fast_refresh and not display.needs_idle_refresh:
         refresh = FastRefresh(display)
+        idle = OledIdle(display, blink)
     else:
         refresh = EinkRefresh(display, blink)
+        idle = None
     if link:
         link.start(blink)
     previous = (a() << 1) | b()
@@ -505,9 +534,14 @@ def run(link=None):
                 counts = pending
                 pending = 0
                 enable_irq(state)
+            was_down = controls.down
             changed = controls.update(mixer, now, not button(), counts)
+            active = changed or was_down != controls.down
             if link and link.service(mixer, now):
                 changed = True
+                active = active or link.activity
+            if idle:
+                idle.tick(now, active)
             refresh.tick(mixer, now, changed)
     finally:
         a.irq(handler=None)

@@ -14,7 +14,7 @@ class SSD1306(framebuf.FrameBuffer):
     def framebuffer(self):
         return self
 
-    def __init__(self, rotation=0, frequency=400_000):
+    def __init__(self, rotation=0, frequency=400_000, contrast=0x7F):
         if rotation not in (0, 180):
             raise ValueError("OLED rotation must be 0 or 180")
         self.i2c = I2C(0, sda=Pin(4), scl=Pin(5), freq=frequency)
@@ -40,7 +40,7 @@ class SSD1306(framebuf.FrameBuffer):
             0xD3, 0x00, 0x40, 0x8D, 0x14, 0x20, 0x02,
             0xA1 if rotation == 0 else 0xA0,
             0xC8 if rotation == 0 else 0xC0,
-            0xDA, 0x12, 0x81, 0x7F, 0xD9, 0xF1, 0xDB, 0x30,
+            0xDA, 0x12, 0x81, contrast, 0xD9, 0xF1, 0xDB, 0x30,
             0xA4, 0xA6, 0x2E,
         )))
         self.show()  # Clear unknown power-on RAM before enabling the panel.
@@ -67,6 +67,9 @@ class SSD1306(framebuf.FrameBuffer):
     def show(self):
         for _ in self.show_steps():
             pass
+
+    def set_contrast(self, value):
+        self.i2c.writeto(self.address, bytes((0x00, 0x81, value)))
 
     def sleep(self):
         self.i2c.writeto(self.address, b"\x00\xae")
