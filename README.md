@@ -1,5 +1,89 @@
 # Pico Windows volume mixer
 
+## Phase 3 multi-channel mixer
+
+Connect the Pico normally. From PowerShell in this folder, start the
+Windows console helper. It owns the serial port until Ctrl+C.
+
+```powershell
+.\.venv\Scripts\python.exe mixer_bridge.py
+```
+
+The helper finds a single RP2 USB serial device (2E8A:0005) automatically.
+It waits for the mixer greeting before sending anything. The Pico shows
+Device first, then apps allowed by channels.json. Turn for volume, hold and
+turn to select, and tap to mute or unmute. The percentage is retained when
+muted. Sessions grouped under one process all receive the same adjustment.
+Windows is authoritative. The e-ink panel waits for 400 ms of knob inactivity.
+
+### One-time board install or update
+
+The first mixer Pico already has these files. For another compatible board
+with working MicroPython, install the PC dependencies once and run the
+following with only the intended board connected. Back up any existing
+board main.py first. No UF2 flash is needed.
+
+```powershell
+uv pip install -r requirements.txt
+.\.venv\Scripts\mpremote.exe connect list
+.\.venv\Scripts\mpremote.exe cp epd.py :epd.py + cp mixer_demo.py :mixer_demo.py + cp mixer_pico.py :main.py
+.\.venv\Scripts\mpremote.exe reset
+```
+
+The local main.py belongs to the original single-volume experiment.
+**mixer_pico.py** is installed as the board's **main.py** for phase 3.
+The board imports mixer_demo.py for the UI, controls and display scheduler.
+Running mixer_demo.py directly still starts the standalone simulated demo.
+
+### Hardware checks and development
+
+1. Turn on Device and watch the Windows slider. Hold and turn to select
+   an application, tap twice and check only that application toggles mute.
+2. Change the application volume from Windows. Open another audio app
+   and check that the selection stays put as the list updates.
+3. Stop the bridge. After about 6.5 seconds plus panel latency, the display
+   should say No PC connected. Restart the helper or unplug and reconnect
+   the Pico with the helper open. The list should return automatically.
+4. To edit with MicroPico, stop the bridge first. Disconnect MicroPico
+   before using mpremote or starting the bridge again. If development
+   interrupted the running script, reset the Pico to restart main.py.
+
+If a test fails, report the following in order.
+
+- Port and board ID from mpremote connect list. Disconnect other RP2 boards.
+- Any access denied message. Close other serial clients, including the old
+  windows_mixer.py launcher. The phase 2 audio monitor does not open USB.
+- The last console lines. Repeated HELLO timeouts suggest a missing or
+  mismatched startup file. Reinstall the matching set above.
+- A photo if Windows responds but the panel shows artifacts.
+- Raw motion per click or direction if the encoder skips. Check
+  COUNTS_PER_DETENT and DIRECTION in mixer_demo.py.
+
+### USB protocol v1
+
+Printable ASCII lines with LF endings. CRLF is accepted. A key comes from
+the normalized process name, with a stable digest for long or unsafe names.
+The board accepts up to 256 channels. Names are limited to 10 ASCII
+characters and clipped to the available width. Flags are 0 or 1.
+
+| Sender | Line |
+| --- | --- |
+| Pico | `HELLO\|1` on startup and every two seconds while disconnected |
+| Windows | `BEGIN\|count`, one `CH\|id\|name\|volume\|mute\|active` per channel, then `END` |
+| Pico | `SET\|id\|volume\|seq` or `MUTE\|id\|flag\|seq` |
+| Windows | `ACK\|id\|volume\|mute\|kind\|seq` for the applied SET or MUTE |
+| Windows | `V\|id\|volume\|mute` for external changes |
+| Both | Windows sends `PING` every 2.5 seconds, Pico replies `PONG` |
+
+Only complete snapshots replace the list. Sequence numbers protect newer
+local edits from delayed acknowledgments. The Pico coalesces changes into
+at most one command per 65 ms. USB reads run on a Windows worker thread.
+MicroPython uses select.poll and keeps Ctrl+C enabled for development.
+The bridge never transmits control bytes. Unrecognized debug and REPL
+lines are ignored. Debug printing is off by default in mixer_pico.py.
+
+## Original master-only launcher
+
 Connect the mixer Pico normally. Close MicroPico and other serial sessions
 before starting the bridge. In PowerShell from this folder, install the
 desktop dependencies once and run the launcher.

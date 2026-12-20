@@ -1,4 +1,4 @@
-"""Local Pico mixer with simulated channels. Run with mpremote."""
+"""Shared Pico controls and display. Run directly for the simulated mixer."""
 from time import ticks_ms, ticks_diff, ticks_add
 
 TURN = "volume"
@@ -33,7 +33,8 @@ DEMO = (
 
 
 class Mixer:
-    def __init__(self, channels):
+    def __init__(self, channels, link=None):
+        self.link = link
         self.channels = []
         self.selected = None
         self.top = 0
@@ -80,6 +81,11 @@ class Mixer:
                 volume = max(0, min(100, volume + steps * STEP))
             elif action == "mute":
                 muted = not muted
+            if self.link:
+                if action == "volume":
+                    self.link.change("SET", key, volume)
+                elif action == "mute":
+                    self.link.change("MUTE", key, int(muted))
             self.channels[i] = (key, name, volume, muted)
         if DEBUG:
             print(action, self.channels[i])
@@ -214,7 +220,7 @@ def encoder_irq(pin):
     previous = current
 
 
-def run():
+def run(link=None):
     from machine import Pin, disable_irq, enable_irq
     from epd import EPD
     global a, b, previous, pending
@@ -223,19 +229,20 @@ def run():
     button = Pin(12, Pin.IN, Pin.PULL_UP)
     led = Pin(25, Pin.OUT, value=0)
     screen = EPD(landscape=HORIZONTAL, auto_init=False)
-    mixer = Mixer(list(DEMO) if FAKE_CONNECTED else [])
+    mixer = Mixer(list(DEMO) if FAKE_CONNECTED and not link else [], link)
     controls = Controls()
-    displayed = mixer.view()
-    redraw(screen, displayed, None)
-    work = screen.refresh_steps()
-    action = "startup"
+    displayed = work = None
     awake = dirty = False
     partials = 0
     due = last_input = blink = ticks_ms()
+    started = due
+    if link:
+        link.start(started)
     last_update = ticks_add(due, -MIN_UPDATE_MS)
     previous = (a() << 1) | b()
     edges = Pin.IRQ_RISING | Pin.IRQ_FALLING
-    print("Mixer demo", ROWS, "columns" if HORIZONTAL else "rows")
+    if DEBUG:
+        print("Mixer", ROWS, "columns" if HORIZONTAL else "rows")
     a.irq(handler=encoder_irq, trigger=edges, hard=True)
     b.irq(handler=encoder_irq, trigger=edges, hard=True)
     try:
@@ -253,6 +260,19 @@ def run():
             if controls.update(mixer, now, not button(), counts):
                 last_input = now
                 dirty = True
+            if link and link.service(mixer, now):
+                last_input = now
+                dirty = True
+            if displayed is None:
+                # Give the first snapshot time to arrive before drawing offline.
+                if link and not mixer.channels and ticks_diff(now, started) < 1500:
+                    continue
+                displayed = mixer.view()
+                redraw(screen, displayed, None)
+                work = screen.refresh_steps()
+                action = "startup"
+                dirty = False
+                due = now
 
             if work is not None:
                 if ticks_diff(now, due) >= 0:
@@ -274,7 +294,7 @@ def run():
             if idle < IDLE_MS:
                 continue
             due = now
-            if dirty and ticks_diff(now, last_update) >= MIN_UPDATE_MS:
+            if dirty and (last_update is None or ticks_diff(now, last_update) >= MIN_UPDATE_MS):
                 target = mixer.view()
                 if target == displayed:
                     dirty = False
@@ -291,6 +311,7 @@ def run():
                         print("EPD changed channels", len(regions))
             elif awake and not dirty and idle >= SLEEP_AFTER_MS:
                 clean = partials >= PARTIALS_BEFORE_FULL
+                last_update = None
                 action = "clean" if clean else "sleep"
                 work = screen.idle_steps(clean)
     finally:

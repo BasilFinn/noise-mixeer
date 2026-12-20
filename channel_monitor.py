@@ -235,6 +235,26 @@ class Output:
                 self.remove(instance)
         return merge(rows)
 
+    def apply(self, key, command, value):
+        """Write only on explicit bridge commands, never on filter changes."""
+        if key == "device":
+            if command == "SET":
+                self.master.SetMasterVolumeLevelScalar(value / 100, None)
+            elif command == "MUTE":
+                self.master.SetMute(value, None)
+            return
+        for instance, (app, _, session) in list(self.sessions.items()):
+            if app != key:
+                continue
+            try:
+                audio = session.SimpleAudioVolume
+                if command == "SET":
+                    audio.SetMasterVolume(value / 100, None)
+                elif command == "MUTE":
+                    audio.SetMute(value, None)
+            except AUDIO_ERRORS:
+                self.remove(instance)
+
 
 class Console:
     def __init__(self):
@@ -262,7 +282,7 @@ class Console:
                     self.sent[key] = ch
 
 
-def monitor():
+def monitor(bridge=None):
     config = Config()
     output = None
     next_check = 0
@@ -284,12 +304,16 @@ def monitor():
                         device = AudioUtilities.CreateDevice(endpoint)
                         output = Output(device)
                         output.start()
-                        console = Console()
+                        console = bridge or Console()
+                        if bridge:
+                            bridge.attach(output)
                         print("Output:", device.FriendlyName)
                 if output is None:
                     time.sleep(max(0, next_check - time.monotonic()))
                     continue
                 channels = output.snapshot()
+                if bridge and bridge.commands(config.filters.visible(channels)):
+                    channels = output.snapshot()
                 seen.update(channels)
                 ordered = {key: channels[key] for key in seen if key in channels}
                 console.update(config.filters.visible(ordered), time.monotonic())
@@ -300,7 +324,11 @@ def monitor():
                 if output:
                     output.close()
                     output = None
+                    if bridge:
+                        bridge.detach()
     finally:
+        if bridge:
+            bridge.detach()
         if output:
             output.close()
 
