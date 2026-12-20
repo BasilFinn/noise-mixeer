@@ -1,6 +1,6 @@
 """Pico display selection. Import only the chosen hardware driver."""
 
-DISPLAY = "oled"       # "oled" or "eink"
+DISPLAY = "eink"       # "oled" or "eink"
 EINK_LANDSCAPE = True  # False for a portrait list
 EINK_CHANNELS = 4      # Visible rows or columns (3, 4 or 5)
 
