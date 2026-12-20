@@ -1,6 +1,43 @@
 # Pico Windows volume mixer
 
-## Interchangeable displays — phase 1 (e-ink only)
+## Display phase 2 — standalone SSD1306 test
+
+Leave `DISPLAY = "eink"` for the mixer. This separate test uses only
+I2C0, GP4 SDA and GP5 SCL. Quit Pico Mixer and disconnect MicroPico first.
+Run in the project folder with the virtual environment active.
+
+```powershell
+mpremote connect list
+mpremote exec "from machine import Pin,I2C; bus=I2C(0,sda=Pin(4),scl=Pin(5),freq=400000); print([hex(a) for a in bus.scan()])"
+mpremote cp display_config.py :display_config.py + cp ssd1306.py :ssd1306.py
+mpremote run oled_test.py
+```
+
+Expect 0x3c or 0x3d. If both respond, the driver uses 0x3c. The static
+test runs from RAM. Check all four edges of the border, PICO MIXER, a
+right-facing play symbol, SSD1306, the detected address and a 75% bar.
+If upside down, change OLED_ROTATION to 180 in display_config.py, copy it
+again and rerun the test. No PC helper or e-ink changes are required.
+
+Turn the OLED off when done, then resume the e-ink mixer.
+
+```powershell
+mpremote exec "from ssd1306 import SSD1306; from display_config import OLED_I2C_HZ; SSD1306(frequency=OLED_I2C_HZ).sleep()"
+mpremote reset
+Start-Process -FilePath .\dist\PicoMixer.exe -WindowStyle Hidden
+```
+
+If it fails, check these in order and share the scan, traceback, panel
+markings and a photo of the test image.
+
+1. Check wiring, including power, ground and the SDA/SCL order.
+2. Confirm the address. A response alone does not identify the controller.
+3. Check whether the module actually uses an SH1106.
+4. Retry with OLED_I2C_HZ = 100_000. Upload display_config.py again.
+5. Scrambled eight-pixel bands suggest a page or framebuffer format issue.
+6. A missing or shifted side of the border may indicate a two-column offset.
+
+## Display phase 1 — e-ink mixer
 
 Use `display_config.py` on the Pico. Keep `DISPLAY = "eink"` for this
 phase. Explicit selection lets both panels remain wired without changing
