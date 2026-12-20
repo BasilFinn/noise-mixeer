@@ -1,6 +1,7 @@
 """SSD1680, 128 x 296 monochrome. White = 1, black = 0."""
 
 import framebuf
+import time
 from machine import Pin, SPI
 from time import sleep_ms, ticks_diff, ticks_ms
 
@@ -21,17 +22,27 @@ def scaled_text(screen, text, x, y, scale=2, color=0):
 
 
 def _landscape_steps(screen, write, first, end, top, bottom):
-    """Rotate 296x128 clockwise into the panel's native scan order."""
-    row = bytearray(end - first)
-    pixel = screen.pixel
-    for x in range(top, bottom):
-        for col in range(first, end):
-            value = 0
-            y = 127 - col * 8
-            for bit in range(8):
-                value = (value << 1) | pixel(x, y - bit)
-            row[col - first] = value
-        write(row)
+    """Send vertical bytes in reverse page order for clockwise rotation."""
+    # MONO_VLSB already puts y=127 in the high bit, at the panel's left.
+    # Batch up to 16 scanlines (256 bytes) between encoder/USB checks.
+    stride = screen.width
+    offset = (screen.height // 8 - 1 - first) * stride
+    cols = end - first
+    data = screen.buffer
+    block = bytearray(cols * min(16, bottom - top))
+    for x in range(top, bottom, 16):
+        if screen.timing:
+            start = time.ticks_us()
+        pos = 0
+        for line in range(x, min(x + 16, bottom)):
+            source = offset + line
+            for col in range(cols):
+                block[pos] = data[source]
+                source -= stride
+                pos += 1
+        if screen.timing:
+            screen.rotation_us += ticks_diff(time.ticks_us(), start)
+        write(block if pos == len(block) else memoryview(block)[:pos])
         yield 0
 
 
@@ -43,11 +54,21 @@ def _finish(steps):
 
 
 class EPD(framebuf.FrameBuffer):
+    fast_refresh = False
+    needs_idle_refresh = True
+    timing = False
+
+    @property
+    def framebuffer(self):
+        # Drawing directly into the driver avoids a second 4736-byte buffer.
+        return self
+
     def __init__(self, landscape=False, auto_init=True):
         self.landscape = landscape
         self.width, self.height = (296, 128) if landscape else (128, 296)
         self.buffer = bytearray(4736)
-        super().__init__(self.buffer, self.width, self.height, framebuf.MONO_HLSB)
+        fmt = framebuf.MONO_VLSB if landscape else framebuf.MONO_HLSB
+        super().__init__(self.buffer, self.width, self.height, fmt)
         self.cs = Pin(17, Pin.OUT, value=1)
         self.dc = Pin(20, Pin.OUT, value=0)
         self.reset = Pin(21, Pin.OUT, value=1)
@@ -58,11 +79,15 @@ class EPD(framebuf.FrameBuffer):
             self.init()
 
     def _write(self, data):
+        if self.timing:
+            start = time.ticks_us()
         self.cs.off()
         try:
             self.spi.write(data)
         finally:
             self.cs.on()
+        if self.timing:
+            self.spi_us += ticks_diff(time.ticks_us(), start)
 
     def _cmd(self, code, data=None):
         self.dc.off()
@@ -71,13 +96,13 @@ class EPD(framebuf.FrameBuffer):
         if data is not None:
             self._write(data)
 
-    def _wait(self, stage):
+    def _wait(self, stage, poll_ms=10):
         start = ticks_ms()
         yield 10  # Allow BUSY to assert after a command.
         while self.busy.value():
             if ticks_diff(ticks_ms(), start) >= 20000:
                 raise OSError("GP22 BUSY high for 20s during " + stage)
-            yield 10
+            yield poll_ms
 
     def init(self):
         _finish(self._init_steps())
@@ -102,6 +127,9 @@ class EPD(framebuf.FrameBuffer):
 
     def show(self):
         _finish(self._show_steps())
+
+    def wake(self):
+        _finish(self.wake_steps())
 
     def _ram_steps(self, command, region=None):
         # Logical bounds exclude the right/bottom edge. Native X uses bytes.
@@ -129,7 +157,7 @@ class EPD(framebuf.FrameBuffer):
     def _activate(self, control, stage):
         self._cmd(0x22, control)
         self._cmd(0x20)
-        yield from self._wait(stage)
+        yield from self._wait(stage, 2 if stage == "partial refresh" else 10)
 
     def _show_steps(self):
         yield from self._ram_steps(0x24)
@@ -145,7 +173,11 @@ class EPD(framebuf.FrameBuffer):
         """Update all changed regions in one activation, then sync both planes."""
         for region in regions:
             yield from self._ram_steps(0x24, region)
+        if self.timing:
+            start = time.ticks_us()
         yield from self._activate(b"\xfc", "partial refresh")
+        if self.timing:
+            self.panel_us = ticks_diff(time.ticks_us(), start)
         # A refresh can swap RAM roles. Keep both copies current before
         # the next update, which may touch a completely different strip.
         for region in regions:

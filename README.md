@@ -1,5 +1,149 @@
 # Pico Windows volume mixer
 
+## Display phase 4 — live mixer with OLED idle protection
+
+Choose `DISPLAY = "oled"` or `DISPLAY = "eink"` in display_config.py.
+Both panels can remain connected. The Pico initializes only the selected
+driver. The OLED scans I2C0 on GP4/GP5 and supports rotation 0 or 180.
+The Windows helper and USB protocol are identical for both displays.
+
+For a board with phase 2 or 3 installed, quit Pico Mixer and disconnect
+MicroPico. In the project folder with the virtual environment active, run
+
+```powershell
+mpremote cp ssd1306.py :ssd1306.py + cp epd.py :epd.py + cp display_config.py :display_config.py + cp mixer_demo.py :mixer_demo.py + cp mixer_pico.py :main.py
+mpremote reset
+Start-Process -FilePath .\dist\PicoMixer.exe -WindowStyle Hidden
+```
+
+After this install, changing displays requires only the config file.
+Quit the tray app first. To turn off a lit OLED before switching away,
+run the OLED sleep command in the standalone test section below. Edit
+DISPLAY locally, then run
+
+```powershell
+mpremote cp display_config.py :display_config.py
+mpremote reset
+Start-Process -FilePath .\dist\PicoMixer.exe -WindowStyle Hidden
+```
+
+The OLED shows two 32-pixel rows with a selection stripe, icon, name,
+percentage and bar. A boxed M marks mute. Hold and turn to scroll through
+more channels. Updates begin immediately and send only changed pages.
+
+### OLED idle protection
+
+The OLED dims after 30 seconds and turns off after five minutes. Both
+timers start with the last activity. The mixer keeps processing input
+and Windows updates while the display is off.
+
+Turn the knob, press the button or change a Windows volume or mute state
+to restore normal contrast. The first turn or tap still performs its usual
+action. Connecting or disconnecting the PC also wakes the display. Pings,
+icon transfers and routine channel list updates do not restart the timers.
+
+Edit these values in `display_config.py` and upload just that file as above.
+
+| Setting | Default | Meaning |
+|---|---:|---|
+| `OLED_CONTRAST` | 127 | Normal SSD1306 contrast setting, from 0 to 255 |
+| `OLED_DIM_PERCENT` | 15 | Percentage of normal contrast, rounded down |
+| `OLED_DIM_MS` | 30000 | Milliseconds before dimming |
+| `OLED_OFF_MS` | 300000 | Milliseconds before turning off |
+
+The dimmed setting is 19 by default. Perceived brightness varies by panel.
+To test, leave the mixer alone for 30 seconds, then turn one click and
+check that the display brightens and the volume changes. Leave it alone
+for five minutes, then change Windows master volume to check wake-up.
+
+### E-ink update timing
+
+The mixer starts a partial update as soon as the controller is ready.
+Volume changes send only the affected digits and the strip between the
+old and new bar ends, rounded to the SSD1680's byte boundaries. Selection
+and mute have separate regions. The Pico continues to process input
+while the panel is busy and draws the newest pending values next.
+Landscape uses vertical bytes in the same 4736-byte framebuffer so the
+Pico can rotate the image without reading each pixel individually.
+
+In mixer_demo.py, `IDLE_MS` and `MIN_UPDATE_MS` both default to zero.
+The panel's BUSY signal still limits the update rate. After five idle
+seconds the controller sleeps, cleaning the screen first if at least
+30 partial updates have accumulated.
+
+To measure your panel, select e-ink and install the files above, then
+quit the tray app. Set `EINK_TIMINGS = True` locally in mixer_demo.py
+and run `mpremote run mixer_demo.py`. Turn the knob and read the timings
+in microseconds. Wake is separate. Total includes drawing, rotation,
+SPI writes, panel activation and the wait for BUSY to clear, plus loop
+overhead. Press Ctrl+C, run `mpremote reset` and restart Pico Mixer.
+
+## Display phase 2 — standalone SSD1306 test
+
+This standalone test ignores the mixer display selection and uses only
+I2C0, GP4 SDA and GP5 SCL. Quit Pico Mixer and disconnect MicroPico first.
+Run in the project folder with the virtual environment active.
+
+```powershell
+mpremote connect list
+mpremote exec "from machine import Pin,I2C; bus=I2C(0,sda=Pin(4),scl=Pin(5),freq=400000); print([hex(a) for a in bus.scan()])"
+mpremote cp display_config.py :display_config.py + cp ssd1306.py :ssd1306.py
+mpremote run oled_test.py
+```
+
+Expect 0x3c or 0x3d. If both respond, the driver uses 0x3c. The static
+test runs from RAM. Check all four edges of the border, PICO MIXER, a
+right-facing play symbol, SSD1306, the detected address and a 75% bar.
+If upside down, change OLED_ROTATION to 180 in display_config.py, copy it
+again and rerun the test. No PC helper or e-ink changes are required.
+
+Turn the OLED off when done, then resume the configured mixer.
+
+```powershell
+mpremote exec "from ssd1306 import SSD1306; from display_config import OLED_I2C_HZ; SSD1306(frequency=OLED_I2C_HZ).sleep()"
+mpremote reset
+Start-Process -FilePath .\dist\PicoMixer.exe -WindowStyle Hidden
+```
+
+If it fails, check these in order and share the scan, traceback, panel
+markings and a photo of the test image.
+
+1. Check wiring, including power, ground and the SDA/SCL order.
+2. Confirm the address. A response alone does not identify the controller.
+3. Check whether the module actually uses an SH1106.
+4. Retry with OLED_I2C_HZ = 100_000. Upload display_config.py again.
+5. Scrambled eight-pixel bands suggest a page or framebuffer format issue.
+6. A missing or shifted side of the border may indicate a two-column offset.
+
+## Display phase 1 — e-ink mixer
+
+Use `display_config.py` on the Pico. Keep `DISPLAY = "eink"` for this
+phase. Explicit selection lets both panels remain wired without changing
+the display on boot. The e-ink path never initializes I2C.
+`EINK_LANDSCAPE = True` preserves four side-by-side channels. Set it
+to `False` for portrait rows. `EINK_CHANNELS` accepts 3, 4 or 5.
+
+For an existing multi-channel installation, quit the tray app and
+disconnect MicroPico. Run these commands from the project folder with
+only the intended Pico connected. The board's existing main.py stays in place.
+
+```powershell
+.\.venv\Scripts\mpremote.exe connect list
+.\.venv\Scripts\mpremote.exe cp display_config.py :display_config.py + cp epd.py :epd.py + cp mixer_demo.py :mixer_demo.py
+.\.venv\Scripts\mpremote.exe reset
+Start-Process -FilePath .\dist\PicoMixer.exe -WindowStyle Hidden
+```
+
+Check the channel order and icons, turn to adjust, hold and turn to select,
+then tap twice to mute and unmute. Check that the final value matches
+Windows. Wait five seconds and turn again to test wake-up. The e-ink
+image remains visible in deep sleep. Cleanup runs at idle after 30 partial
+refreshes. The OLED should remain untouched.
+
+The display interface exposes width, height, landscape, framebuffer,
+fast_refresh, needs_idle_refresh, show(), sleep() and wake(). The e-ink
+scheduler uses the cooperative step methods instead of blocking calls.
+
 ## Windows tray app
 
 With the multi-channel Pico files installed, double-click
@@ -69,7 +213,7 @@ use `.\.venv\Scripts\pythonw.exe mixer_tray.py`.
    such as v0.1.0 and target the exact branch or commit used for the build.
 3. Attach dist/PicoMixer.exe. Include its checksum, Windows x64 requirement
    and the Pico setup instructions below in the release notes. The source
-   archive contains epd.py, mixer_demo.py and mixer_pico.py. Do not attach
+   archive contains display_config.py, epd.py, ssd1306.py, mixer_demo.py and mixer_pico.py. Do not attach
    local settings, log files, backups or the virtual environment.
 4. Review the draft, then select Publish release when ready.
 
@@ -89,7 +233,8 @@ It waits for the mixer greeting before sending anything. The Pico shows
 Device first, then apps allowed by channels.json. Turn for volume, hold and
 turn to select, and tap to mute or unmute. The percentage is retained when
 muted. Sessions grouped under one process all receive the same adjustment.
-Windows is authoritative. The e-ink panel waits for 400 ms of knob inactivity.
+Windows is authoritative. The e-ink panel can skip intermediate values
+while you turn quickly.
 
 ### Application icons
 
@@ -108,11 +253,11 @@ To regenerate all tiles, stop the helper, clear that icon directory and
 restart the helper. No image files are stored on the Pico's flash.
 
 For a second PC or an older installation, update the dependencies and
-both board scripts using the commands below. The display driver is unchanged.
+board scripts using the commands below.
 
 ### One-time board install or update
 
-The first mixer Pico already has these files. For another compatible board
+For a compatible board
 with working MicroPython, install the PC dependencies once and run the
 following with only the intended board connected. Back up any existing
 board main.py first. No UF2 flash is needed.
@@ -120,7 +265,7 @@ board main.py first. No UF2 flash is needed.
 ```powershell
 uv pip install -r requirements.txt
 .\.venv\Scripts\mpremote.exe connect list
-.\.venv\Scripts\mpremote.exe cp epd.py :epd.py + cp mixer_demo.py :mixer_demo.py + cp mixer_pico.py :main.py
+.\.venv\Scripts\mpremote.exe cp display_config.py :display_config.py + cp epd.py :epd.py + cp ssd1306.py :ssd1306.py + cp mixer_demo.py :mixer_demo.py + cp mixer_pico.py :main.py
 .\.venv\Scripts\mpremote.exe reset
 ```
 
@@ -213,7 +358,9 @@ project terminal with the virtual environment active.
 
 ```powershell
 mpremote connect list
+mpremote cp display_config.py :display_config.py
 mpremote cp epd.py :epd.py
+mpremote cp ssd1306.py :ssd1306.py
 mpremote run mixer_demo.py
 ```
 
@@ -223,15 +370,16 @@ seven fake channels. It does not communicate with Windows audio.
 Ctrl+C stops it. Run windows_mixer.py again to restore master control.
 
 1. Device starts selected at 40%. Chrome, Spotify and muted Discord follow.
-2. Turn a few clicks, pause 400 ms and check that only Device updates.
+2. Turn a few clicks and check that only the Device percentage and bar change.
 3. Hold and turn one click. Release and check that Chrome is selected
    without toggling mute. Tap to mute, then tap again to unmute.
 4. Scroll past Discord to see the remaining channels. Wait five seconds
    and turn again to check wake-up. The panel cleans after 30 partial
    updates at the next idle period.
 5. Landscape uses four columns and a thick line above the selection.
-   Set HORIZONTAL to False for portrait rows. Change ROWS to 3 or 5
-   to adjust the number of visible channels. Set FAKE_CONNECTED to False
+   In display_config.py, set EINK_LANDSCAPE to False for portrait rows.
+   Change EINK_CHANNELS to 3 or 5 to adjust the number of visible channels.
+   Re-upload display_config.py after changes. Set FAKE_CONNECTED to False
    to preview the disconnected screen. Rerun the demo after edits.
 
 ## Phase 2 Windows session monitor
