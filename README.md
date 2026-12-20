@@ -281,8 +281,10 @@ Running mixer_demo.py directly still starts the standalone simulated demo.
 2. Change the application volume from Windows. Open another audio app
    and check that the selection stays put as the list updates.
 3. Stop the bridge. After about 6.5 seconds plus panel latency, the display
-   should say No PC connected. Restart the helper or unplug and reconnect
-   the Pico with the helper open. The list should return automatically.
+   should say `noise-mixeer not detected on pc` and show a QR code linking
+   to [Noise Mixeer on GitHub](https://github.com/BasilFinn/noise-mixeer).
+   Restart the helper or reconnect the Pico with the helper open.
+   The channel list should replace the message and QR code automatically.
 4. To edit with MicroPico, stop the bridge first. Disconnect MicroPico
    before using mpremote or starting the bridge again. If development
    interrupted the running script, reset the Pico to restart main.py.

@@ -274,6 +274,60 @@ def draw_compact(screen, top, width, height, row):
     screen.text(label, right - len(label) * 8, y, 1)
 
 
+# https://github.com/BasilFinn/noise-mixeer
+# QR version 3-M, one 29-bit row per integer, leftmost module first.
+REPO_QR = (
+    0x1fd3447f, 0x105fd641, 0x1756e05d, 0x1748b85d, 0x1758965d,
+    0x10440941, 0x1fd5557f, 0x000bd700, 0x13f15297, 0x093d76b6,
+    0x0de53134, 0x1e2d4ee9, 0x18ea3361, 0x0384fe7f, 0x1e6ce7d5,
+    0x06a93235, 0x09e6b388, 0x1b396616, 0x1bdd6219, 0x1ebfc64c,
+    0x1e5b99fe, 0x001b6d18, 0x1fd17358, 0x105e2f13, 0x1758d7fa,
+    0x175d7c81, 0x1740f9b7, 0x1040206d, 0x1fdb8350,
+)
+
+
+def draw_repo_qr(screen, cx, cy, scale):
+    # Always use black on white, including a four-module clear border.
+    size = len(REPO_QR)
+    side = (size + 8) * scale
+    x, y = cx - side // 2, cy - side // 2
+    screen.fill_rect(x, y, side, side, 1)
+    x += 4 * scale
+    y += 4 * scale
+    for row in REPO_QR:
+        for bit in range(size):
+            if row & (1 << bit):
+                screen.fill_rect(x + (size - 1 - bit) * scale, y, scale, scale, 0)
+        y += scale
+
+
+def draw_offline(display):
+    screen = display.framebuffer
+    w, h = display.width, display.height
+    title = "noise-mixeer"
+    if compact_layout(display):
+        screen.text(title, (w - len(title) * 8) // 2, 4, 1)
+        screen.hline(4, 15, w - 8, 1)
+        cx = (w - 44) // 2
+        for i, line in enumerate(("not", "detected", "on pc")):
+            screen.text(line, cx - 4 * len(line), 24 + i * 12, 1)
+        draw_repo_qr(screen, w - 24, 40, 1)
+        return
+
+    if display.landscape:
+        cx, cy = (w - h) // 2, h // 2
+        draw_repo_qr(screen, w - h // 2, cy, 3)
+        lines = ("not detected on pc",)
+    else:
+        cx, cy = w // 2, h // 4
+        draw_repo_qr(screen, cx, h * 2 // 3, 3)
+        lines = ("not detected", "on pc")
+    screen.fill_rect(cx - 56, cy - 22, 112, 22, 0)
+    screen.text(title, cx - 4 * len(title), cy - 15, 1)
+    for i, line in enumerate(lines):
+        screen.text(line, cx - 4 * len(line), cy + 12 + i * 12, 0)
+
+
 def redraw(display, rows, previous):
     screen = display.framebuffer
     width, height = display.width, display.height
@@ -283,8 +337,7 @@ def redraw(display, rows, previous):
     if full:
         screen.fill(0 if compact else 1)
         if not rows[0]:
-            screen.text("No PC connected", width // 2 - 60, height // 2 - 4,
-                        1 if compact else 0)
+            draw_offline(display)
             return [(0, 0, width, height)]
     regions = []
     for i, row in enumerate(rows):

@@ -1,4 +1,5 @@
 """Desktop tests for the standalone OLED driver and test pattern."""
+import hashlib
 import importlib
 import sys
 import time
@@ -248,8 +249,41 @@ class OledTests(unittest.TestCase):
         old = mixer.view()
         mixer.replace([])
         ui.redraw(display, mixer.view(), old)
-        self.assertEqual(display.labels[-1], "No PC connected")
-        self.assertFalse(any(display.buffer))  # Mock text records labels only.
+        self.assertEqual(" ".join(display.labels[-4:]), "noise-mixeer not detected on pc")
+        self.assertEqual(display.pixel(0, 42), 0)
+
+    def test_offline_message_and_qr_on_all_layouts(self):
+        for w, h, cx, cy, scale in ((128, 64, 104, 40, 1),
+                                    (296, 128, 232, 64, 3),
+                                    (128, 296, 64, 197, 3)):
+            screen = Frame(bytearray(w * h // 8), w, h, "VLSB" if w > h else "HLSB")
+            display = SimpleNamespace(width=w, height=h, landscape=w > h, framebuffer=screen)
+            offline = [None] * ui.visible_channels(display)
+            self.assertEqual(ui.redraw(display, offline, None), [(0, 0, w, h)])
+            self.assertEqual(" ".join(screen.labels), "noise-mixeer not detected on pc")
+            self.assertEqual(ui.redraw(display, offline, offline), [])
+
+            # Check every module including the white border against the verified QR.
+            side = 37 * scale
+            x, y = cx - side // 2, cy - side // 2
+            modules = bytearray()
+            for j in range(37):
+                for i in range(37):
+                    colors = {screen.pixel(x + i * scale + a, y + j * scale + b)
+                              for a in range(scale) for b in range(scale)}
+                    self.assertEqual(len(colors), 1)
+                    if 4 <= i < 33 and 4 <= j < 33:
+                        modules.append(1 - colors.pop())
+                    else:
+                        self.assertEqual(colors, {1})
+            self.assertEqual(hashlib.sha256(modules).hexdigest(),
+                             "6d0979fb16a9a978aa1c34a96bf9dc2c0f7f3ccd309df92440e22a6cc06be2f3")
+            live = ui.Mixer(list(ui.DEMO), slots=len(offline)).view()
+            self.assertEqual(ui.redraw(display, live, offline), [(0, 0, w, h)])
+            expected = Frame(bytearray(w * h // 8), w, h, screen.fmt)
+            display.framebuffer = expected
+            ui.redraw(display, live, None)
+            self.assertEqual(screen.data, expected.data)
 
     def test_immediate_coalesced_refresh_and_changed_pages(self):
         display = self.driver()
