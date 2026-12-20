@@ -1,5 +1,80 @@
 # Pico Windows volume mixer
 
+## Windows tray app
+
+With the multi-channel Pico files installed, double-click
+[PicoMixer.exe](dist/PicoMixer.exe) in your local build, or download the
+executable from a release. Keep it in a writable folder. Windows users
+running the packaged app do not need Python. Connect the Pico normally.
+The app runs without a console and waits for the board when unplugged.
+
+Click the teal sliders icon in the Windows notification area. It may be
+under the hidden icons arrow.
+
+- The first line shows the connection status. Reconnect closes and retries
+  the USB link. Allow about ten seconds for a new handshake.
+- Channels lists every application seen since launch, including hidden
+  and closed applications. Device is always checked. Click an application
+  to change its visibility without changing its audio. A checkmark means
+  that the filter permits it. Only active sessions additionally hides idle
+  channels. Checking an excluded app also adds it to an enabled whitelist.
+- Open channels.json opens the filter file beside the executable. It is
+  created on first launch. The executable in dist uses dist/channels.json.
+  Source launchers use the file in the project root. To reuse a custom
+  configuration, quit the app and copy the file beside the executable.
+- Start with Windows is optional and initially off. Enabling it stores
+  the current launcher path in the PicoMixer value of
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Disable it
+  before moving the executable or deleting it.
+- Open log opens `%LOCALAPPDATA%\PicoMixer\mixer.log`. Logs rotate at
+  512 KiB with three backups. They can include process and output names.
+- Quit releases the serial port. Use this before opening MicroPico,
+  mpremote, the console bridge or an older launcher. For normal use, close
+  those tools, reset the Pico if necessary and reopen PicoMixer.exe.
+
+Only one current bridge or tray instance runs per login. Task Manager
+may show two PicoMixer processes for one PyInstaller application.
+The tray app uses the same Pico scripts as the console bridge.
+
+### Build on Windows x64
+
+Quit the running tray app. In the project folder, create the virtual
+environment if missing, then install the build dependencies and package.
+
+```powershell
+uv venv --python 3.10
+uv pip install -r requirements-build.txt
+.\.venv\Scripts\python.exe -m unittest
+.\build.ps1
+```
+
+Skip the first command when reusing an existing .venv. The build writes
+dist/PicoMixer.exe and prints its SHA-256 checksum. It does not sign the
+executable or upload anything. To run the tray app directly from source,
+use `.\.venv\Scripts\pythonw.exe mixer_tray.py`.
+
+### Publish a GitHub release
+
+1. Review the tracked files and history for personal details before sharing.
+   Create an empty GitHub repository if needed. Connect and push the tested
+   branch using GitHub Desktop or the following Git commands. Skip remote
+   creation if origin already exists. Replace OWNER and REPO first.
+
+   ```powershell
+   git remote add origin https://github.com/OWNER/REPO.git
+   git push -u origin feature/windows-volume-sync
+   ```
+
+2. On GitHub, open Releases, then Draft a new release. Create an unused tag
+   such as v0.1.0 and target the exact branch or commit used for the build.
+3. Attach dist/PicoMixer.exe. Include its checksum, Windows x64 requirement
+   and the Pico setup instructions below in the release notes. The source
+   archive contains epd.py, mixer_demo.py and mixer_pico.py. Do not attach
+   local settings, log files, backups or the virtual environment.
+4. Review the draft, then select Publish release when ready.
+
+See [GitHub's release guide](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
+
 ## Phase 3 multi-channel mixer
 
 Connect the Pico normally. From PowerShell in this folder, start the

@@ -6,3 +6,5 @@ factory-backup/
 *.uf2
 *.uf2.sha256
 .env
+/build/
+/dist/

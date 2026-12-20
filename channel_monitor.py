@@ -7,6 +7,7 @@ sys.coinit_flags = 0
 from contextlib import suppress
 from dataclasses import dataclass
 import json
+import logging
 from pathlib import Path
 from queue import Empty, SimpleQueue
 import time
@@ -22,6 +23,7 @@ CONFIG = BASE / "channels.json"
 CHECK_SECONDS = 2.0
 BATCH_SECONDS = 1.25
 AUDIO_ERRORS = (COMError, OSError, psutil.Error)
+log = logging.getLogger(__name__)
 
 
 def process_key(name):
@@ -107,13 +109,13 @@ class Config:
                 return
             self.stamp = stamp
             self.filters = Filters(json.loads(self.path.read_text(encoding="utf-8-sig")))
-            print("Loaded", self.path.name)
+            log.info("Loaded %s", self.path.name)
         except (OSError, ValueError) as exc:
             if isinstance(exc, OSError):
                 if self.stamp == "unavailable":
                     return
                 self.stamp = "unavailable"
-            print("Keeping previous filters:", exc)
+            log.warning("Keeping previous filters: %s", exc)
 
 
 # Callbacks only enqueue work. COM registration and reads stay on the main thread.
@@ -188,7 +190,7 @@ class Output:
             session.register_notification(callback)
             self.sessions[instance] = (key, name, session)
         except AUDIO_ERRORS as exc:
-            print("Session unavailable:", exc)
+            log.warning("Session unavailable: %s", exc)
 
     def remove(self, instance):
         entry = self.sessions.pop(instance, None)
@@ -293,13 +295,13 @@ class Console:
                     self.sent[key] = ch
 
 
-def monitor(bridge=None):
+def monitor(bridge=None, stop=None, observe=None):
     config = Config()
     output = None
     next_check = 0
     seen = {}
     try:
-        while True:
+        while stop is None or not stop.is_set():
             now = time.monotonic()
             try:
                 if now >= next_check:
@@ -318,20 +320,26 @@ def monitor(bridge=None):
                         console = bridge or Console()
                         if bridge:
                             bridge.attach(output)
-                        print("Output:", device.FriendlyName)
+                        log.info("Output: %s", device.FriendlyName)
                 if output is None:
-                    time.sleep(max(0, next_check - time.monotonic()))
+                    delay = max(0, next_check - time.monotonic())
+                    if stop is None:
+                        time.sleep(delay)
+                    else:
+                        stop.wait(delay)
                     continue
                 channels = output.snapshot()
                 if bridge and bridge.commands(config.filters.visible(channels)):
                     channels = output.snapshot()
                 seen.update(channels)
+                if observe:
+                    observe(channels, config.filters)
                 ordered = {key: channels[key] for key in seen if key in channels}
                 console.update(config.filters.visible(ordered), time.monotonic())
                 deadline = next_check if console.due is None else min(next_check, console.due)
                 output.wait(max(0, deadline - time.monotonic()))
             except AUDIO_ERRORS as exc:
-                print("Audio output unavailable, retrying:", exc)
+                log.warning("Audio output unavailable, retrying: %s", exc)
                 if output:
                     output.close()
                     output = None
@@ -345,6 +353,7 @@ def monitor(bridge=None):
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
     print("Mixer monitor (read only). Ctrl+C to stop.")
     try:

@@ -1,6 +1,9 @@
 """Windows multi-channel USB bridge. The Pico runs mixer_pico.py as main.py."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+import ctypes
 from hashlib import sha256
+import logging
 from queue import Empty, SimpleQueue
 import re
 from threading import Event, Thread
@@ -18,6 +21,23 @@ USB_ID = (0x2E8A, 0x0005)
 RETRY_SECONDS = 3
 PING_SECONDS = 2.5
 COMMAND = re.compile(r"(SET|MUTE)\|([a-z0-9._-]{1,40})\|([0-9]{1,3})\|([0-9]{1,5})")
+log = logging.getLogger(__name__)
+
+
+@contextmanager
+def single_instance():
+    """One bridge per Windows login, including the console launcher."""
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+    kernel.CreateMutexW.restype = ctypes.c_void_p
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    handle = kernel.CreateMutexW(None, False, r"Local\PicoMixer.Bridge")
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        yield ctypes.get_last_error() != 183  # ERROR_ALREADY_EXISTS
+    finally:
+        kernel.CloseHandle(handle)
 
 
 def wire_id(key):
@@ -50,12 +70,26 @@ class SerialWorker(Thread):
     def __init__(self):
         super().__init__(daemon=True)
         self.stop = Event()
+        self.reconnect = Event()
+        self.status = "Starting"
         self.incoming = SimpleQueue()
         self.outgoing = SimpleQueue()
         self.icons = SimpleQueue()
         self.wake = None
         self.generation = 0
         self.connected = False
+
+    def set_status(self, status):
+        if self.status != status:
+            self.status = status
+            log.info("%s", status)
+
+    def shutdown(self):
+        self.stop.set()
+        self.reconnect.set()
+        wake = self.wake
+        if wake is not None:
+            wake.put(("stop", None))
 
     def notify(self, line):
         self.incoming.put((self.generation, line))
@@ -65,26 +99,28 @@ class SerialWorker(Thread):
 
     def run(self):
         while not self.stop.is_set():
+            self.reconnect.clear()
             try:
                 port = find_port()
                 if port:
                     with serial.Serial(port, 115200, timeout=0.025, write_timeout=1) as usb:
-                        print("Waiting for HELLO|1 on", port, flush=True)
+                        self.set_status(f"Waiting for HELLO on {port}")
                         self.exchange(usb)
                 else:
-                    print("Waiting for RP2 USB mixer", flush=True)
+                    self.set_status("Waiting for Pico")
             except (OSError, serial.SerialException) as exc:
-                print("USB:", exc, flush=True)
+                self.set_status(f"USB: {exc}")
             finally:
                 self.connected = False
                 self.generation += 1
                 self.notify(None)
-            self.stop.wait(RETRY_SECONDS)
+            if not self.stop.is_set():
+                self.reconnect.wait(RETRY_SECONDS)
 
     def exchange(self, usb):
         buffer = b""
         deadline = monotonic() + 12
-        while not self.stop.is_set():
+        while not self.stop.is_set() and not self.reconnect.is_set():
             chunk = usb.read(usb.in_waiting or 1)
             buffer += chunk
             while b"\n" in buffer:
@@ -95,6 +131,7 @@ class SerialWorker(Thread):
                 if line == "HELLO|1":
                     self.generation += 1
                     self.connected = True
+                    self.set_status(f"Connected on {usb.port}")
                     deadline = monotonic() + 9
                     self.notify(line)
                 elif self.connected and line == "PONG":
@@ -186,7 +223,7 @@ class Bridge:
             tile = icon_for(path)
         except Exception as exc:
             # A missing or malformed executable must not stop audio control.
-            print(f"Icon unavailable for {ident}: {exc}", flush=True)
+            log.warning("Icon unavailable for %s: %s", ident, exc)
             return
         if tile:
             self.worker.icons.put((generation, f"ICON|{ident}|{tile.hex()}"))
@@ -206,7 +243,7 @@ class Bridge:
                 ch = visible[key]
                 self.send(f"ACK|{wire_id(key)}|{ch.volume}|{int(ch.muted)}|{kind}|{seq}")
                 self.sent[key] = ch
-                print("Applied", ch, flush=True)
+                log.debug("Applied %s", ch)
         self.acks.clear()
 
         if self.batch is not None and now >= self.batch:
@@ -216,35 +253,40 @@ class Bridge:
             self.keys = {wire_id(k): k for k in self.sent}
             self.queue_icons()
             self.batch = None
-            print("Channels:", ", ".join(self.sent), flush=True)
+            log.info("Channels: %s", ", ".join(self.sent))
             if len(visible) > len(self.sent):
-                print("Pico limit of 256 channels reached. Adjust channels.json.")
+                log.warning("Pico limit of 256 channels reached. Adjust channels.json.")
         else:
             for key, ch in visible.items():
                 old = self.sent.get(key)
                 if old and (old.volume, old.muted) != (ch.volume, ch.muted):
                     self.send(f"V|{wire_id(key)}|{ch.volume}|{int(ch.muted)}")
                     self.sent[key] = ch
-                    print("Windows", ch, flush=True)
+                    log.debug("Windows %s", ch)
         if now >= self.ping:
             self.send("PING")
             self.ping = now + PING_SECONDS
         self.due = self.ping if self.batch is None else min(self.batch, self.ping)
 
 
-def main():
+def run_bridge(worker, observe=None):
     psutil.Process().nice(psutil.BELOW_NORMAL_PRIORITY_CLASS)
-    worker = SerialWorker()
     worker.start()
     try:
         with ThreadPoolExecutor(max_workers=1, thread_name_prefix="icons") as pool:
-            monitor(Bridge(worker, pool))
-    except KeyboardInterrupt:
-        print("Stopping mixer bridge")
+            monitor(Bridge(worker, pool), stop=worker.stop, observe=observe)
     finally:
-        worker.stop.set()
+        worker.shutdown()
         worker.join(timeout=2)
 
 
 if __name__ == "__main__":
-    main()
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    log.setLevel(logging.DEBUG)
+    with single_instance() as first:
+        if not first:
+            raise SystemExit("Pico Mixer is already running. Quit the tray app first.")
+        try:
+            run_bridge(SerialWorker())
+        except KeyboardInterrupt:
+            print("Stopping mixer bridge")
