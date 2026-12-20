@@ -1,5 +1,34 @@
 # Pico Windows volume mixer
 
+## Interchangeable displays — phase 1 (e-ink only)
+
+Use `display_config.py` on the Pico. Keep `DISPLAY = "eink"` for this
+phase. Explicit selection lets both panels remain wired without changing
+the display on boot. The e-ink path never initializes I2C.
+`EINK_LANDSCAPE = True` preserves four side-by-side channels. Set it
+to `False` for portrait rows. `EINK_CHANNELS` accepts 3, 4 or 5.
+
+For an existing multi-channel installation, quit the tray app and
+disconnect MicroPico. Run these commands from the project folder with
+only the intended Pico connected. The board's existing main.py stays in place.
+
+```powershell
+.\.venv\Scripts\mpremote.exe connect list
+.\.venv\Scripts\mpremote.exe cp display_config.py :display_config.py + cp epd.py :epd.py + cp mixer_demo.py :mixer_demo.py
+.\.venv\Scripts\mpremote.exe reset
+Start-Process -FilePath .\dist\PicoMixer.exe -WindowStyle Hidden
+```
+
+Check the channel order and icons, turn to adjust, hold and turn to select,
+then tap twice to mute and unmute. Check the final value after a 400 ms
+pause. Wait five seconds and turn again to test wake-up. The e-ink
+image remains visible in deep sleep. Cleanup runs at idle after 30 partial
+refreshes. The OLED should remain untouched.
+
+The display interface exposes width, height, landscape, framebuffer,
+fast_refresh, needs_idle_refresh, show(), sleep() and wake(). The e-ink
+scheduler uses the cooperative step methods instead of blocking calls.
+
 ## Windows tray app
 
 With the multi-channel Pico files installed, double-click
@@ -69,7 +98,7 @@ use `.\.venv\Scripts\pythonw.exe mixer_tray.py`.
    such as v0.1.0 and target the exact branch or commit used for the build.
 3. Attach dist/PicoMixer.exe. Include its checksum, Windows x64 requirement
    and the Pico setup instructions below in the release notes. The source
-   archive contains epd.py, mixer_demo.py and mixer_pico.py. Do not attach
+   archive contains display_config.py, epd.py, mixer_demo.py and mixer_pico.py. Do not attach
    local settings, log files, backups or the virtual environment.
 4. Review the draft, then select Publish release when ready.
 
@@ -108,11 +137,11 @@ To regenerate all tiles, stop the helper, clear that icon directory and
 restart the helper. No image files are stored on the Pico's flash.
 
 For a second PC or an older installation, update the dependencies and
-both board scripts using the commands below. The display driver is unchanged.
+board scripts using the commands below.
 
 ### One-time board install or update
 
-The first mixer Pico already has these files. For another compatible board
+For a compatible board
 with working MicroPython, install the PC dependencies once and run the
 following with only the intended board connected. Back up any existing
 board main.py first. No UF2 flash is needed.
@@ -120,7 +149,7 @@ board main.py first. No UF2 flash is needed.
 ```powershell
 uv pip install -r requirements.txt
 .\.venv\Scripts\mpremote.exe connect list
-.\.venv\Scripts\mpremote.exe cp epd.py :epd.py + cp mixer_demo.py :mixer_demo.py + cp mixer_pico.py :main.py
+.\.venv\Scripts\mpremote.exe cp display_config.py :display_config.py + cp epd.py :epd.py + cp mixer_demo.py :mixer_demo.py + cp mixer_pico.py :main.py
 .\.venv\Scripts\mpremote.exe reset
 ```
 
@@ -213,6 +242,7 @@ project terminal with the virtual environment active.
 
 ```powershell
 mpremote connect list
+mpremote cp display_config.py :display_config.py
 mpremote cp epd.py :epd.py
 mpremote run mixer_demo.py
 ```
@@ -230,8 +260,9 @@ Ctrl+C stops it. Run windows_mixer.py again to restore master control.
    and turn again to check wake-up. The panel cleans after 30 partial
    updates at the next idle period.
 5. Landscape uses four columns and a thick line above the selection.
-   Set HORIZONTAL to False for portrait rows. Change ROWS to 3 or 5
-   to adjust the number of visible channels. Set FAKE_CONNECTED to False
+   In display_config.py, set EINK_LANDSCAPE to False for portrait rows.
+   Change EINK_CHANNELS to 3 or 5 to adjust the number of visible channels.
+   Re-upload display_config.py after changes. Set FAKE_CONNECTED to False
    to preview the disconnected screen. Rerun the demo after edits.
 
 ## Phase 2 Windows session monitor

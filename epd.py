@@ -43,6 +43,14 @@ def _finish(steps):
 
 
 class EPD(framebuf.FrameBuffer):
+    fast_refresh = False
+    needs_idle_refresh = True
+
+    @property
+    def framebuffer(self):
+        # Drawing directly into the driver avoids a second 4736-byte buffer.
+        return self
+
     def __init__(self, landscape=False, auto_init=True):
         self.landscape = landscape
         self.width, self.height = (296, 128) if landscape else (128, 296)
@@ -102,6 +110,9 @@ class EPD(framebuf.FrameBuffer):
 
     def show(self):
         _finish(self._show_steps())
+
+    def wake(self):
+        _finish(self.wake_steps())
 
     def _ram_steps(self, command, region=None):
         # Logical bounds exclude the right/bottom edge. Native X uses bytes.

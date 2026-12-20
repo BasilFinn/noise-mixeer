@@ -1,6 +1,7 @@
 """Desktop checks for the Pico demo. No serial port or hardware required."""
 import time
 import unittest
+import display_config
 from unittest.mock import Mock, patch
 
 with patch.multiple(time, create=True, ticks_ms=lambda: 0,
@@ -8,10 +9,59 @@ with patch.multiple(time, create=True, ticks_ms=lambda: 0,
     import mixer_demo as ui
 
 
+def panel(horizontal=True):
+    width, height = (296, 128) if horizontal else (128, 296)
+    return Mock(width=width, height=height, landscape=horizontal,
+                fast_refresh=False, needs_idle_refresh=True)
+
+
 class DemoTests(unittest.TestCase):
     def setUp(self):
         ui.DEBUG = False
         self.mixer = ui.Mixer(list(ui.DEMO))
+
+    def test_eink_interface_uses_one_buffer_and_no_i2c(self):
+        class FrameBuffer:
+            def __init__(self, data, width, height, fmt):
+                self.data = data
+
+        modules = {"machine": Mock(), "framebuf": Mock(FrameBuffer=FrameBuffer)}
+        with patch.dict("sys.modules", modules), patch.multiple(
+                time, create=True, sleep_ms=Mock(), ticks_ms=lambda: 0, ticks_diff=int.__sub__):
+            for horizontal in (True, False):
+                with patch.object(display_config, "EINK_LANDSCAPE", horizontal):
+                    display = display_config.create_display()
+                expected = (296, 128) if horizontal else (128, 296)
+                self.assertEqual((display.width, display.height), expected)
+                self.assertIs(display.framebuffer, display)
+                self.assertIs(display.data, display.buffer)
+                self.assertEqual(len(display.buffer), 4736)
+                self.assertFalse(display.fast_refresh)
+                self.assertTrue(display.needs_idle_refresh)
+                for method in (display.show, display.sleep, display.wake):
+                    self.assertTrue(callable(method))
+            modules["machine"].I2C.assert_not_called()
+            time.sleep_ms.assert_not_called()
+
+    def test_idle_cleanup_only_after_threshold_and_inactivity(self):
+        screen = panel()
+        screen.refresh_steps.return_value = iter([])
+        screen.wake_steps.return_value = iter([])
+        screen.partial_steps.side_effect = lambda regions: iter([])
+        screen.idle_steps.return_value = iter([])
+        refresh = ui.EinkRefresh(screen, 0)
+        refresh.tick(self.mixer, 0, False)
+        for n in range(ui.PARTIALS_BEFORE_FULL):
+            now = 1000 * (n + 1)
+            self.mixer.act("volume")
+            refresh.tick(self.mixer, now, True)
+            for offset in range(5):
+                refresh.tick(self.mixer, now + ui.IDLE_MS + offset, False)
+        self.assertEqual(screen.partial_steps.call_count, ui.PARTIALS_BEFORE_FULL)
+        refresh.tick(self.mixer, now + ui.SLEEP_AFTER_MS - 1, False)
+        screen.idle_steps.assert_not_called()
+        refresh.tick(self.mixer, now + ui.SLEEP_AFTER_MS, False)
+        screen.idle_steps.assert_called_once_with(True)
 
     def test_selection_survives_insertion_and_follows_neighbor(self):
         m = self.mixer
@@ -23,7 +73,7 @@ class DemoTests(unittest.TestCase):
         m.replace([r for r in rows if r[0] not in ("spotify", "chrome")])
         self.assertEqual(m.selected, "discord")
         m.replace([])
-        self.assertEqual(m.view(), [None] * ui.ROWS)
+        self.assertEqual(m.view(), [None] * m.slots)
         m.replace(list(ui.DEMO))
         self.assertEqual(m.selected, "device")
 
@@ -47,7 +97,7 @@ class DemoTests(unittest.TestCase):
     def test_changed_rows_and_scroll(self):
         m = self.mixer
         old = m.view()
-        screen = Mock()
+        screen = panel()
         m.act("volume", 1)
         self.assertEqual(ui.redraw(screen, m.view(), old), [(0, 0, 74, 128)])
         old = m.view()
@@ -60,27 +110,25 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(ui.redraw(screen, m.view(), m.view()), [])
 
     def test_column_updates(self):
-        m = self.mixer
         for count in (3, 4, 5):
-            with patch.multiple(ui, ROWS=count, HORIZONTAL=True):
-                screen = Mock()
+            m = ui.Mixer(list(ui.DEMO), slots=count)
+            screen = panel()
+            old = m.view()
+            for i in range(count):
+                m.act("mute")
+                bounds = (i * 296 // count, 0, (i + 1) * 296 // count, 128)
+                self.assertEqual(ui.redraw(screen, m.view(), old), [bounds])
+                m.act("select", 1)
                 old = m.view()
-                for i in range(count):
-                    m.act("mute")
-                    bounds = (i * 296 // count, 0, (i + 1) * 296 // count, 128)
-                    self.assertEqual(ui.redraw(screen, m.view(), old), [bounds])
-                    m.act("select", 1)
-                    old = m.view()
-                m.act("select", -99)
 
     def test_layout_bounds(self):
         for count in (3, 4, 5):
             for horizontal in (True, False):
                 width, height = (296, 128) if horizontal else (128, 296)
-                screen = Mock()
-                with patch.multiple(ui, ROWS=count, ROW_HEIGHT=296 // count, HORIZONTAL=horizontal):
-                    ui.redraw(screen, self.mixer.view(), None)
-                for name, args, _ in screen.method_calls:
+                screen = panel(horizontal)
+                mixer = ui.Mixer(list(ui.DEMO), slots=count)
+                ui.redraw(screen, mixer.view(), None)
+                for name, args, _ in screen.framebuffer.method_calls:
                     if name == "fill":
                         continue
                     x, y = args[:2]
@@ -140,7 +188,7 @@ class DemoTests(unittest.TestCase):
             events.append((tick, regions))
             yield 500
 
-        screen = Mock()
+        screen = panel()
         screen.refresh_steps.return_value = iter([50])
         screen.wake_steps.return_value = iter([50])
         screen.partial_steps.side_effect = partial

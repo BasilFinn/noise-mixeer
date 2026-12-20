@@ -1,5 +1,6 @@
 """Shared Pico controls and display. Run directly for the simulated mixer."""
 from time import ticks_ms, ticks_diff, ticks_add
+from display_config import create_display, EINK_CHANNELS
 
 TURN = "volume"
 HELD_TURN = "select"
@@ -10,9 +11,6 @@ COUNTS_PER_DETENT = 4
 DEBOUNCE_MS = 35
 SHORT_PRESS_MS = 600
 
-HORIZONTAL = True  # False for a portrait list
-ROWS = 4           # Visible channels in either orientation
-ROW_HEIGHT = 296 // ROWS
 IDLE_MS = 400
 MIN_UPDATE_MS = 600
 SLEEP_AFTER_MS = 5000
@@ -33,7 +31,8 @@ DEMO = (
 
 
 class Mixer:
-    def __init__(self, channels, link=None):
+    def __init__(self, channels, link=None, slots=EINK_CHANNELS):
+        self.slots = slots
         self.link = link
         self.icons = {}
         self.channels = []
@@ -68,8 +67,8 @@ class Mixer:
 
     def scroll(self):
         i = self.index(self.selected)
-        self.top = max(0, min(self.top, i, len(self.channels) - ROWS))
-        self.top = max(self.top, i - ROWS + 1)
+        self.top = max(0, min(self.top, i, len(self.channels) - self.slots))
+        self.top = max(self.top, i - self.slots + 1)
 
     def act(self, action, steps=1):
         i = self.index(self.selected)
@@ -96,9 +95,9 @@ class Mixer:
 
     def view(self):
         rows = []
-        for row in self.channels[self.top:self.top + ROWS]:
+        for row in self.channels[self.top:self.top + self.slots]:
             rows.append(row + (row[0] == self.selected, self.icons.get(row[0])))
-        return rows + [None] * (ROWS - len(rows))
+        return rows + [None] * (self.slots - len(rows))
 
 
 def draw_icon(screen, x, y, tile):
@@ -115,14 +114,13 @@ def draw_icon(screen, x, y, tile):
     screen.line(x + 24, y + 16, x + 21, y + 21, 0)
 
 
-def draw_column(screen, i, row):
-    left, right = i * 296 // ROWS, (i + 1) * 296 // ROWS
+def draw_column(screen, left, right, height, row):
     width = right - left
     center = left + width // 2
-    screen.fill_rect(left, 0, width, 128, 1)
+    screen.fill_rect(left, 0, width, height, 1)
     if row is not None:
         _, name, volume, muted, selected, tile = row
-        screen.vline(right - 1, 10, 108, 0)
+        screen.vline(right - 1, 10, height - 20, 0)
         if selected:
             screen.fill_rect(left + 3, 1, width - 6, 5, 0)
         draw_icon(screen, center - 16, 12, tile)
@@ -136,33 +134,33 @@ def draw_column(screen, i, row):
         if muted:
             screen.fill_rect(center - 19, 105, 38, 16, 0)
             screen.text("MUTE", center - 16, 109, 1)
-    return (left, 0, right, 128)
 
 
-def draw_row(screen, i, row):
-    top = i * ROW_HEIGHT
-    screen.fill_rect(0, top, 128, ROW_HEIGHT, 1)
+def draw_row(screen, top, width, height, row):
+    screen.fill_rect(0, top, width, height, 1)
     if row is None:
         return
     key, name, volume, muted, selected, tile = row
-    y = top + (ROW_HEIGHT - 48) // 2
-    screen.hline(8, top + ROW_HEIGHT - 1, 116, 0)
+    y = top + (height - 48) // 2
+    screen.hline(8, top + height - 1, width - 12, 0)
     if selected:
-        screen.fill_rect(0, top + 3, 5, ROW_HEIGHT - 6, 0)
+        screen.fill_rect(0, top + 3, 5, height - 6, 0)
     draw_icon(screen, 9, y, tile)
-    screen.text(name[:10], 46, y + 2, 0)
+    screen.text(name[:(width - 46) // 8], 46, y + 2, 0)
     if muted:
         screen.text("MUTE", 46, y + 21, 0)
     label = str(volume) + "%"
-    screen.text(label, 125 - 8 * len(label), y + 21, 0)
-    screen.rect(9, y + 38, 116, 10, 0)
+    screen.text(label, width - 3 - 8 * len(label), y + 21, 0)
+    screen.rect(9, y + 38, width - 12, 10, 0)
     if volume:
-        screen.fill_rect(11, y + 40, 112 * volume // 100, 6, 0)
+        screen.fill_rect(11, y + 40, (width - 16) * volume // 100, 6, 0)
 
 
-def redraw(screen, rows, previous):
+def redraw(display, rows, previous):
+    screen = display.framebuffer
+    width, height = display.width, display.height
+    slots = len(rows)
     full = previous is None or bool(previous[0]) != bool(rows[0])
-    width, height = (296, 128) if HORIZONTAL else (128, 296)
     if full:
         screen.fill(1)
         if not rows[0]:
@@ -172,11 +170,15 @@ def redraw(screen, rows, previous):
     for i, row in enumerate(rows):
         if not full and row == previous[i]:
             continue
-        if HORIZONTAL:
-            regions.append(draw_column(screen, i, row))
+        if display.landscape:
+            left, right = i * width // slots, (i + 1) * width // slots
+            draw_column(screen, left, right, height, row)
+            regions.append((left, 0, right, height))
         else:
-            draw_row(screen, i, row)
-            regions.append((0, i * ROW_HEIGHT, 128, (i + 1) * ROW_HEIGHT))
+            row_height = height // slots
+            top = i * row_height
+            draw_row(screen, top, width, row_height, row)
+            regions.append((0, top, width, top + row_height))
     return [(0, 0, width, height)] if full else regions
 
 
@@ -218,6 +220,79 @@ class Controls:
         return bool(counts)
 
 
+class EinkRefresh:
+    """Advance one step at a time so BUSY never stalls USB or the knobs."""
+
+    def __init__(self, display, now):
+        self.display = display
+        self.started = self.last_input = self.due = now
+        self.last_update = ticks_add(now, -MIN_UPDATE_MS)
+        self.displayed = self.work = None
+        self.awake = self.dirty = False
+        self.partials = 0
+
+    def advance(self):
+        try:
+            self.due = ticks_add(ticks_ms(), next(self.work))
+        except StopIteration:
+            self.work = None
+            self.awake = self.action in ("wake", "partial")
+            if self.action == "partial":
+                self.displayed = self.target
+                self.partials += 1
+            elif self.action == "clean":
+                self.partials = 0
+            if DEBUG:
+                print("EPD finished", self.action)
+
+    def tick(self, mixer, now, changed):
+        if changed:
+            self.last_input = now
+            self.dirty = True
+
+        if self.displayed is None:
+            # Give the first snapshot time to arrive before drawing offline.
+            if mixer.link and not mixer.channels and ticks_diff(now, self.started) < 1500:
+                return
+            self.displayed = mixer.view()
+            redraw(self.display, self.displayed, None)
+            self.work = self.display.refresh_steps()
+            self.action = "startup"
+            self.dirty = False
+            self.due = now
+
+        if self.work is not None:
+            if ticks_diff(now, self.due) >= 0:
+                self.advance()
+            return
+
+        idle = ticks_diff(now, self.last_input)
+        if idle < IDLE_MS:
+            return
+        self.due = now
+        if self.dirty and (self.last_update is None or
+                           ticks_diff(now, self.last_update) >= MIN_UPDATE_MS):
+            self.target = mixer.view()
+            if self.target == self.displayed:
+                self.dirty = False
+            elif not self.awake:
+                self.action = "wake"
+                self.work = self.display.wake_steps()
+            else:
+                regions = redraw(self.display, self.target, self.displayed)
+                self.action = "partial"
+                self.work = self.display.partial_steps(regions)
+                self.dirty = False
+                self.last_update = now
+                if DEBUG:
+                    print("EPD changed channels", len(regions))
+        elif self.awake and not self.dirty and idle >= SLEEP_AFTER_MS:
+            clean = self.partials >= PARTIALS_BEFORE_FULL
+            self.last_update = None
+            self.action = "clean" if clean else "sleep"
+            self.work = self.display.idle_steps(clean)
+
+
 TRANSITIONS = (0, -1, 1, 0, 1, 0, 0, -1, -1, 0, 0, 1, 0, 1, -1, 0)
 pending = 0
 
@@ -231,27 +306,22 @@ def encoder_irq(pin):
 
 def run(link=None):
     from machine import Pin, disable_irq, enable_irq
-    from epd import EPD
     global a, b, previous, pending
     a = Pin(10, Pin.IN, Pin.PULL_UP)
     b = Pin(11, Pin.IN, Pin.PULL_UP)
     button = Pin(12, Pin.IN, Pin.PULL_UP)
     led = Pin(25, Pin.OUT, value=0)
-    screen = EPD(landscape=HORIZONTAL, auto_init=False)
+    display = create_display()
     mixer = Mixer(list(DEMO) if FAKE_CONNECTED and not link else [], link)
     controls = Controls()
-    displayed = work = None
-    awake = dirty = False
-    partials = 0
-    due = last_input = blink = ticks_ms()
-    started = due
+    blink = ticks_ms()
+    refresh = EinkRefresh(display, blink)
     if link:
-        link.start(started)
-    last_update = ticks_add(due, -MIN_UPDATE_MS)
+        link.start(blink)
     previous = (a() << 1) | b()
     edges = Pin.IRQ_RISING | Pin.IRQ_FALLING
     if DEBUG:
-        print("Mixer", ROWS, "columns" if HORIZONTAL else "rows")
+        print("Mixer", mixer.slots, "columns" if display.landscape else "rows")
     a.irq(handler=encoder_irq, trigger=edges, hard=True)
     b.irq(handler=encoder_irq, trigger=edges, hard=True)
     try:
@@ -266,63 +336,10 @@ def run(link=None):
                 counts = pending
                 pending = 0
                 enable_irq(state)
-            if controls.update(mixer, now, not button(), counts):
-                last_input = now
-                dirty = True
+            changed = controls.update(mixer, now, not button(), counts)
             if link and link.service(mixer, now):
-                last_input = now
-                dirty = True
-            if displayed is None:
-                # Give the first snapshot time to arrive before drawing offline.
-                if link and not mixer.channels and ticks_diff(now, started) < 1500:
-                    continue
-                displayed = mixer.view()
-                redraw(screen, displayed, None)
-                work = screen.refresh_steps()
-                action = "startup"
-                dirty = False
-                due = now
-
-            if work is not None:
-                if ticks_diff(now, due) >= 0:
-                    try:
-                        due = ticks_add(ticks_ms(), next(work))
-                    except StopIteration:
-                        work = None
-                        awake = action in ("wake", "partial")
-                        if action == "partial":
-                            displayed = target
-                            partials += 1
-                        elif action == "clean":
-                            partials = 0
-                        if DEBUG:
-                            print("EPD finished", action)
-                continue
-
-            idle = ticks_diff(now, last_input)
-            if idle < IDLE_MS:
-                continue
-            due = now
-            if dirty and (last_update is None or ticks_diff(now, last_update) >= MIN_UPDATE_MS):
-                target = mixer.view()
-                if target == displayed:
-                    dirty = False
-                elif not awake:
-                    action = "wake"
-                    work = screen.wake_steps()
-                else:
-                    regions = redraw(screen, target, displayed)
-                    action = "partial"
-                    work = screen.partial_steps(regions)
-                    dirty = False
-                    last_update = now
-                    if DEBUG:
-                        print("EPD changed channels", len(regions))
-            elif awake and not dirty and idle >= SLEEP_AFTER_MS:
-                clean = partials >= PARTIALS_BEFORE_FULL
-                last_update = None
-                action = "clean" if clean else "sleep"
-                work = screen.idle_steps(clean)
+                changed = True
+            refresh.tick(mixer, now, changed)
     finally:
         a.irq(handler=None)
         b.irq(handler=None)
