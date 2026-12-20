@@ -29,7 +29,7 @@ class DemoTests(unittest.TestCase):
         with patch.dict("sys.modules", modules), patch.multiple(
                 time, create=True, sleep_ms=Mock(), ticks_ms=lambda: 0, ticks_diff=int.__sub__):
             for horizontal in (True, False):
-                with patch.object(display_config, "EINK_LANDSCAPE", horizontal):
+                with patch.multiple(display_config, DISPLAY="eink", EINK_LANDSCAPE=horizontal):
                     display = display_config.create_display()
                 expected = (296, 128) if horizontal else (128, 296)
                 self.assertEqual((display.width, display.height), expected)
@@ -194,7 +194,8 @@ class DemoTests(unittest.TestCase):
         screen.partial_steps.side_effect = partial
         screen.idle_steps.return_value = iter([100])
         modules = {"machine": Mock(Pin=Pin), "epd": Mock(EPD=lambda **kw: screen)}
-        with patch.dict("sys.modules", modules), patch.object(ui, "ticks_ms", clock):
+        with patch.dict("sys.modules", modules), patch.object(ui, "ticks_ms", clock), \
+                patch.object(display_config, "DISPLAY", "eink"):
             with patch("builtins.print"), self.assertRaises(EndDemo):
                 ui.run()
         self.assertEqual(len(events), 2)

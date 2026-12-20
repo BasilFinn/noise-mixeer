@@ -17,6 +17,7 @@ SLEEP_AFTER_MS = 5000
 PARTIALS_BEFORE_FULL = 30
 FAKE_CONNECTED = True
 DEBUG = True
+ICON_SIZE = 32  # Dimensions of a monochrome ICON message.
 
 # ID, label, percentage, muted. No Windows audio changes in this demo.
 DEMO = (
@@ -103,7 +104,8 @@ class Mixer:
 def draw_icon(screen, x, y, tile):
     if tile is not None:
         import framebuf
-        screen.blit(framebuf.FrameBuffer(tile, 32, 32, framebuf.MONO_HLSB), x, y)
+        # FrameBuffer.blit converts horizontal icon bits to the panel's format.
+        screen.blit(framebuf.FrameBuffer(tile, ICON_SIZE, ICON_SIZE, framebuf.MONO_HLSB), x, y)
         return
     # Device, system sounds and apps without a usable icon.
     screen.rect(x, y, 32, 32, 0)
@@ -156,28 +158,70 @@ def draw_row(screen, top, width, height, row):
         screen.fill_rect(11, y + 40, (width - 16) * volume // 100, 6, 0)
 
 
+def compact_layout(display):
+    # The large landscape tiles require 128 vertical pixels.
+    return display.height < 4 * ICON_SIZE
+
+
+def visible_channels(display):
+    if compact_layout(display):
+        return max(1, display.height // ICON_SIZE)
+    return EINK_CHANNELS
+
+
+def draw_compact(screen, top, width, height, row):
+    screen.fill_rect(0, top, width, height, 0)
+    if row is None:
+        return
+    _, name, volume, muted, selected, tile = row
+    if selected:
+        screen.fill_rect(0, top + 1, 3, height - 2, 1)
+    icon_y = top + (height - ICON_SIZE) // 2
+    if tile is None:
+        screen.fill_rect(5, icon_y, ICON_SIZE, ICON_SIZE, 1)
+    draw_icon(screen, 5, icon_y, tile)
+
+    left, right = 5 + ICON_SIZE + 4, width - 1
+    name_end = right
+    if muted:
+        screen.fill_rect(right - 12, top + 1, 12, 12, 1)
+        screen.text("M", right - 10, top + 3, 0)
+        name_end -= 14
+    screen.text(name[:(name_end - left) // 8], left, top + 3, 1)
+    label = str(volume) + "%"
+    y = top + height - 12
+    bar_width = right - left - 36  # Reserve space for "100%" and a gap.
+    screen.rect(left, y, bar_width, 8, 1)
+    if volume:
+        screen.fill_rect(left + 2, y + 2, max(1, (bar_width - 4) * volume // 100), 4, 1)
+    screen.text(label, right - len(label) * 8, y, 1)
+
+
 def redraw(display, rows, previous):
     screen = display.framebuffer
     width, height = display.width, display.height
     slots = len(rows)
+    compact = compact_layout(display)
     full = previous is None or bool(previous[0]) != bool(rows[0])
     if full:
-        screen.fill(1)
+        screen.fill(0 if compact else 1)
         if not rows[0]:
-            screen.text("No PC connected", width // 2 - 60, height // 2 - 4, 0)
+            screen.text("No PC connected", width // 2 - 60, height // 2 - 4,
+                        1 if compact else 0)
             return [(0, 0, width, height)]
     regions = []
     for i, row in enumerate(rows):
         if not full and row == previous[i]:
             continue
-        if display.landscape:
+        if display.landscape and not compact:
             left, right = i * width // slots, (i + 1) * width // slots
             draw_column(screen, left, right, height, row)
             regions.append((left, 0, right, height))
         else:
             row_height = height // slots
             top = i * row_height
-            draw_row(screen, top, width, row_height, row)
+            draw = draw_compact if compact else draw_row
+            draw(screen, top, width, row_height, row)
             regions.append((0, top, width, top + row_height))
     return [(0, 0, width, height)] if full else regions
 
@@ -218,6 +262,31 @@ class Controls:
                 self.turned |= self.down
                 mixer.act(HELD_TURN if self.down else TURN, steps)
         return bool(counts)
+
+
+class FastRefresh:
+    """Start immediately. Keep only the latest pending view during transfer."""
+
+    def __init__(self, display):
+        self.display = display
+        self.displayed = self.work = None
+        self.dirty = True
+
+    def tick(self, mixer, now, changed):
+        if changed:
+            self.dirty = True
+        if self.work is None and self.dirty:
+            self.dirty = False
+            target = mixer.view()
+            if target != self.displayed:
+                regions = redraw(self.display, target, self.displayed)
+                self.displayed = target
+                self.work = self.display.show_steps(regions)
+        if self.work is not None:
+            try:
+                next(self.work)
+            except StopIteration:
+                self.work = None
 
 
 class EinkRefresh:
@@ -312,16 +381,21 @@ def run(link=None):
     button = Pin(12, Pin.IN, Pin.PULL_UP)
     led = Pin(25, Pin.OUT, value=0)
     display = create_display()
-    mixer = Mixer(list(DEMO) if FAKE_CONNECTED and not link else [], link)
+    slots = visible_channels(display)
+    mixer = Mixer(list(DEMO) if FAKE_CONNECTED and not link else [], link, slots)
     controls = Controls()
     blink = ticks_ms()
-    refresh = EinkRefresh(display, blink)
+    if display.fast_refresh and not display.needs_idle_refresh:
+        refresh = FastRefresh(display)
+    else:
+        refresh = EinkRefresh(display, blink)
     if link:
         link.start(blink)
     previous = (a() << 1) | b()
     edges = Pin.IRQ_RISING | Pin.IRQ_FALLING
     if DEBUG:
-        print("Mixer", mixer.slots, "columns" if display.landscape else "rows")
+        columns = display.landscape and not compact_layout(display)
+        print("Mixer", slots, "columns" if columns else "rows")
     a.irq(handler=encoder_irq, trigger=edges, hard=True)
     b.irq(handler=encoder_irq, trigger=edges, hard=True)
     try:

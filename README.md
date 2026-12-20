@@ -1,8 +1,41 @@
 # Pico Windows volume mixer
 
+## Display phase 3 — live OLED or e-ink
+
+Choose `DISPLAY = "oled"` or `DISPLAY = "eink"` in display_config.py.
+Both panels can remain connected. The Pico initializes only the selected
+driver. The OLED scans I2C0 on GP4/GP5 and supports rotation 0 or 180.
+The Windows helper and USB protocol are identical for both displays.
+
+For a board with phase 2 installed, quit Pico Mixer and disconnect
+MicroPico. In the project folder with the virtual environment active, run
+
+```powershell
+mpremote cp ssd1306.py :ssd1306.py + cp mixer_demo.py :mixer_demo.py + cp display_config.py :display_config.py
+mpremote reset
+Start-Process -FilePath .\dist\PicoMixer.exe -WindowStyle Hidden
+```
+
+After this install, changing displays requires only the config file.
+Quit the tray app first. To turn off a lit OLED before switching away,
+run the OLED sleep command in the standalone test section below. Edit
+DISPLAY locally, then run
+
+```powershell
+mpremote cp display_config.py :display_config.py
+mpremote reset
+Start-Process -FilePath .\dist\PicoMixer.exe -WindowStyle Hidden
+```
+
+The OLED shows two 32-pixel rows with a selection stripe, icon, name,
+percentage and bar. A boxed M marks mute. Hold and turn to scroll through
+more channels. Updates begin immediately and send only changed pages.
+An unchanged screen stays lit in this phase. Idle protection is pending.
+E-ink retains the existing delayed partial refresh and cleanup schedule.
+
 ## Display phase 2 — standalone SSD1306 test
 
-Leave `DISPLAY = "eink"` for the mixer. This separate test uses only
+This standalone test ignores the mixer display selection and uses only
 I2C0, GP4 SDA and GP5 SCL. Quit Pico Mixer and disconnect MicroPico first.
 Run in the project folder with the virtual environment active.
 
@@ -19,7 +52,7 @@ right-facing play symbol, SSD1306, the detected address and a 75% bar.
 If upside down, change OLED_ROTATION to 180 in display_config.py, copy it
 again and rerun the test. No PC helper or e-ink changes are required.
 
-Turn the OLED off when done, then resume the e-ink mixer.
+Turn the OLED off when done, then resume the configured mixer.
 
 ```powershell
 mpremote exec "from ssd1306 import SSD1306; from display_config import OLED_I2C_HZ; SSD1306(frequency=OLED_I2C_HZ).sleep()"
@@ -135,7 +168,7 @@ use `.\.venv\Scripts\pythonw.exe mixer_tray.py`.
    such as v0.1.0 and target the exact branch or commit used for the build.
 3. Attach dist/PicoMixer.exe. Include its checksum, Windows x64 requirement
    and the Pico setup instructions below in the release notes. The source
-   archive contains display_config.py, epd.py, mixer_demo.py and mixer_pico.py. Do not attach
+   archive contains display_config.py, epd.py, ssd1306.py, mixer_demo.py and mixer_pico.py. Do not attach
    local settings, log files, backups or the virtual environment.
 4. Review the draft, then select Publish release when ready.
 
@@ -186,7 +219,7 @@ board main.py first. No UF2 flash is needed.
 ```powershell
 uv pip install -r requirements.txt
 .\.venv\Scripts\mpremote.exe connect list
-.\.venv\Scripts\mpremote.exe cp display_config.py :display_config.py + cp epd.py :epd.py + cp mixer_demo.py :mixer_demo.py + cp mixer_pico.py :main.py
+.\.venv\Scripts\mpremote.exe cp display_config.py :display_config.py + cp epd.py :epd.py + cp ssd1306.py :ssd1306.py + cp mixer_demo.py :mixer_demo.py + cp mixer_pico.py :main.py
 .\.venv\Scripts\mpremote.exe reset
 ```
 
@@ -281,6 +314,7 @@ project terminal with the virtual environment active.
 mpremote connect list
 mpremote cp display_config.py :display_config.py
 mpremote cp epd.py :epd.py
+mpremote cp ssd1306.py :ssd1306.py
 mpremote run mixer_demo.py
 ```
 

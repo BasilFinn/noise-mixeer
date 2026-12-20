@@ -1,9 +1,15 @@
 """Desktop tests for the standalone OLED driver and test pattern."""
 import importlib
 import sys
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+
+import display_config
+with patch.multiple(time, create=True, ticks_ms=lambda: 0,
+                    ticks_add=int.__add__, ticks_diff=int.__sub__):
+    import mixer_demo as ui
 
 
 class Frame:
@@ -42,6 +48,11 @@ class Frame:
 
     def hline(self, x, y, w, color):
         self.fill_rect(x, y, w, 1, color)
+
+    def line(self, x, y, x2, y2, color):
+        steps = max(abs(x2 - x), abs(y2 - y), 1)
+        for i in range(steps + 1):
+            self.pixel(x + (x2 - x) * i // steps, y + (y2 - y) * i // steps, color)
 
     def rect(self, x, y, w, h, color):
         self.hline(x, y, w, color)
@@ -135,3 +146,50 @@ class OledTests(unittest.TestCase):
         self.assertEqual(data[4*128 + 15], 0)
         self.assertEqual(data[4*128 + 30], 255)
         self.assertEqual(data[5*128 + 30], 254)
+
+    def test_live_layout_icons_and_scroll(self):
+        with patch.object(display_config, "DISPLAY", "oled"):
+            display = display_config.create_display()
+        self.assertEqual(ui.visible_channels(display), 2)
+        mixer = ui.Mixer(list(ui.DEMO), slots=2)
+        mixer.icons["chrome"] = bytearray([0x80, 0, 0, 1] + [0] * 124)
+        old = mixer.view()
+        ui.redraw(display, old, None)
+        self.assertEqual(display.labels, ["Device", "40%", "Chrome", "65%"])
+        self.assertEqual(display.pixel(0, 10), 1)
+        self.assertEqual(display.pixel(0, 42), 0)
+        self.assertEqual(display.pixel(5, 32), 1)
+        self.assertEqual(display.pixel(6, 32), 0)
+        self.assertEqual(display.pixel(36, 32), 1)
+        with patch.object(ui, "DEBUG", False):
+            mixer.act("select", 4)
+        self.assertEqual(mixer.selected, "game")
+        self.assertEqual(mixer.top, 3)
+        display.labels.clear()
+        ui.redraw(display, mixer.view(), old)
+        self.assertEqual(display.pixel(0, 42), 1)
+        self.assertIn("M", display.labels)
+        self.assertIn("100%", display.labels)
+        old = mixer.view()
+        mixer.replace([])
+        ui.redraw(display, mixer.view(), old)
+        self.assertEqual(display.labels[-1], "No PC connected")
+        self.assertFalse(any(display.buffer))  # Mock text records labels only.
+
+    def test_immediate_coalesced_refresh_and_changed_pages(self):
+        display = self.driver()
+        mixer = ui.Mixer(list(ui.DEMO), slots=2)
+        refresh = ui.FastRefresh(display)
+        self.writes.clear()
+        refresh.tick(mixer, 0, False)
+        self.assertEqual(len(self.writes), 2)  # First page, without an idle wait.
+        for tick in range(1, 30):
+            if tick in (1, 2, 3):
+                mixer.channels[1] = ("chrome", "Chrome", tick, False)
+            refresh.tick(mixer, tick, tick <= 3)
+        pages = [cmd[1] - 0xB0 for _, cmd in self.writes if cmd[0] == 0]
+        self.assertEqual(pages, list(range(8)) + [4, 5, 6, 7])
+        self.assertEqual(refresh.displayed[1][2], 3)
+        self.writes.clear()
+        refresh.tick(mixer, 10000, True)
+        self.assertFalse(self.writes)

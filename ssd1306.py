@@ -46,9 +46,17 @@ class SSD1306(framebuf.FrameBuffer):
         self.show()  # Clear unknown power-on RAM before enabling the panel.
         self.wake()
 
-    def show_steps(self):
-        """Write one eight-pixel page per step, starting at column zero."""
+    def show_steps(self, regions=None):
+        """Send each affected eight-pixel page once, one page per step."""
+        pages = (1 << (self.height // 8)) - 1
+        if regions is not None:
+            pages = 0
+            for _, top, _, bottom in regions:
+                for page in range(top // 8, (bottom + 7) // 8):
+                    pages |= 1 << page
         for page in range(self.height // 8):
+            if not pages & (1 << page):
+                continue
             self._page[1] = 0xB0 | page
             self.i2c.writeto(self.address, self._page)
             start = page * self.width
