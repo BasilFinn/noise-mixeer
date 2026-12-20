@@ -35,6 +35,7 @@ DEMO = (
 class Mixer:
     def __init__(self, channels, link=None):
         self.link = link
+        self.icons = {}
         self.channels = []
         self.selected = None
         self.top = 0
@@ -50,6 +51,9 @@ class Mixer:
         old = self.channels
         pos = self.index(self.selected)
         self.channels = channels
+        for key in list(self.icons):
+            if self.index(key) < 0:
+                del self.icons[key]
         if self.index(self.selected) < 0:
             self.selected = channels[0][0] if channels else None
             # Prefer the next surviving neighbor when two are equally close.
@@ -93,11 +97,16 @@ class Mixer:
     def view(self):
         rows = []
         for row in self.channels[self.top:self.top + ROWS]:
-            rows.append(row + (row[0] == self.selected,))
+            rows.append(row + (row[0] == self.selected, self.icons.get(row[0])))
         return rows + [None] * (ROWS - len(rows))
 
 
-def speaker(screen, x, y):
+def draw_icon(screen, x, y, tile):
+    if tile is not None:
+        import framebuf
+        screen.blit(framebuf.FrameBuffer(tile, 32, 32, framebuf.MONO_HLSB), x, y)
+        return
+    # Device, system sounds and apps without a usable icon.
     screen.rect(x, y, 32, 32, 0)
     screen.fill_rect(x + 6, y + 13, 5, 7, 0)
     for j in range(7):
@@ -112,11 +121,11 @@ def draw_column(screen, i, row):
     center = left + width // 2
     screen.fill_rect(left, 0, width, 128, 1)
     if row is not None:
-        _, name, volume, muted, selected = row
+        _, name, volume, muted, selected, tile = row
         screen.vline(right - 1, 10, 108, 0)
         if selected:
             screen.fill_rect(left + 3, 1, width - 6, 5, 0)
-        speaker(screen, center - 16, 12)
+        draw_icon(screen, center - 16, 12, tile)
         label = name[:(width - 6) // 8]
         screen.text(label, center - 4 * len(label), 51, 0)
         screen.rect(left + 5, 69, width - 10, 11, 0)
@@ -135,12 +144,12 @@ def draw_row(screen, i, row):
     screen.fill_rect(0, top, 128, ROW_HEIGHT, 1)
     if row is None:
         return
-    key, name, volume, muted, selected = row
+    key, name, volume, muted, selected, tile = row
     y = top + (ROW_HEIGHT - 48) // 2
     screen.hline(8, top + ROW_HEIGHT - 1, 116, 0)
     if selected:
         screen.fill_rect(0, top + 3, 5, ROW_HEIGHT - 6, 0)
-    speaker(screen, 9, y)
+    draw_icon(screen, 9, y, tile)
     screen.text(name[:10], 46, y + 2, 0)
     if muted:
         screen.text("MUTE", 46, y + 21, 0)

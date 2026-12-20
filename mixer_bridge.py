@@ -1,4 +1,5 @@
 """Windows multi-channel USB bridge. The Pico runs mixer_pico.py as main.py."""
+from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from queue import Empty, SimpleQueue
 import re
@@ -11,6 +12,7 @@ import serial
 from serial.tools import list_ports
 
 from channel_monitor import BATCH_SECONDS, monitor
+from app_icons import icon_for
 
 USB_ID = (0x2E8A, 0x0005)
 RETRY_SECONDS = 3
@@ -50,6 +52,7 @@ class SerialWorker(Thread):
         self.stop = Event()
         self.incoming = SimpleQueue()
         self.outgoing = SimpleQueue()
+        self.icons = SimpleQueue()
         self.wake = None
         self.generation = 0
         self.connected = False
@@ -109,16 +112,23 @@ class SerialWorker(Thread):
                     break
                 if self.connected and generation == self.generation:
                     usb.write((text + "\n").encode("ascii"))
+            # Keep icon traffic behind commands and heartbeat messages.
+            if self.connected and not self.icons.empty() and self.outgoing.empty():
+                generation, text = self.icons.get_nowait()
+                if generation == self.generation:
+                    usb.write((text + "\n").encode("ascii"))
 
 
 class Bridge:
-    def __init__(self, worker):
+    def __init__(self, worker, icon_pool=None):
         self.worker = worker
+        self.icon_pool = icon_pool
         self.output = None
         self.generation = None
         self.reset()
 
     def reset(self):
+        self.requested_icons = set()
         self.sent = {}
         self.keys = {}
         self.structure = None
@@ -162,6 +172,25 @@ class Bridge:
     def send(self, text):
         self.worker.outgoing.put((self.generation, text))
 
+    def queue_icons(self):
+        if self.icon_pool is None:
+            return
+        self.requested_icons.intersection_update(self.sent)
+        missing = self.sent.keys() - self.requested_icons
+        for key, path in self.output.executables(missing).items():
+            self.requested_icons.add(key)
+            self.icon_pool.submit(self.prepare_icon, self.generation, wire_id(key), path)
+
+    def prepare_icon(self, generation, ident, path):
+        try:
+            tile = icon_for(path)
+        except Exception as exc:
+            # A missing or malformed executable must not stop audio control.
+            print(f"Icon unavailable for {ident}: {exc}", flush=True)
+            return
+        if tile:
+            self.worker.icons.put((generation, f"ICON|{ident}|{tile.hex()}"))
+
     def update(self, visible, now):
         if not self.worker.connected or self.generation != self.worker.generation:
             self.due = None
@@ -185,6 +214,7 @@ class Bridge:
             self.sent = dict(list(visible.items())[:256])
             self.send(packet(self.sent))
             self.keys = {wire_id(k): k for k in self.sent}
+            self.queue_icons()
             self.batch = None
             print("Channels:", ", ".join(self.sent), flush=True)
             if len(visible) > len(self.sent):
@@ -207,7 +237,8 @@ def main():
     worker = SerialWorker()
     worker.start()
     try:
-        monitor(Bridge(worker))
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="icons") as pool:
+            monitor(Bridge(worker, pool))
     except KeyboardInterrupt:
         print("Stopping mixer bridge")
     finally:

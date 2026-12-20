@@ -16,6 +16,25 @@ turn to select, and tap to mute or unmute. The percentage is retained when
 muted. Sessions grouped under one process all receive the same adjustment.
 Windows is authoritative. The e-ink panel waits for 400 ms of knob inactivity.
 
+### Application icons
+
+The Windows helper extracts each visible application's executable icon in a
+background thread. For Store apps without an executable icon, it also checks
+the package manifest for a logo. Pillow converts it to a dithered,
+monochrome 32x32 tile.
+Device and System sounds use the speaker symbol. Apps also use the speaker if
+Windows denies access, there is no usable icon, or a tile is still loading.
+The standalone demo still uses simulated channels and speaker symbols.
+
+The helper caches 128-byte tiles in memory and under
+`%LOCALAPPDATA%\PicoMixer\icons`. Cache keys include the executable path,
+size and modification time. The helper imports Pillow on a cache miss.
+To regenerate all tiles, stop the helper, clear that icon directory and
+restart the helper. No image files are stored on the Pico's flash.
+
+For a second PC or an older installation, update the dependencies and
+both board scripts using the commands below. The display driver is unchanged.
+
 ### One-time board install or update
 
 The first mixer Pico already has these files. For another compatible board
@@ -73,6 +92,7 @@ characters and clipped to the available width. Flags are 0 or 1.
 | Pico | `SET\|id\|volume\|seq` or `MUTE\|id\|flag\|seq` |
 | Windows | `ACK\|id\|volume\|mute\|kind\|seq` for the applied SET or MUTE |
 | Windows | `V\|id\|volume\|mute` for external changes |
+| Windows | `ICON\|id\|hex` with 256 hex digits for a 32x32 MONO_HLSB tile, white = 1 |
 | Both | Windows sends `PING` every 2.5 seconds, Pico replies `PONG` |
 
 Only complete snapshots replace the list. Sequence numbers protect newer
@@ -81,6 +101,9 @@ at most one command per 65 ms. USB reads run on a Windows worker thread.
 MicroPython uses select.poll and keeps Ctrl+C enabled for development.
 The bridge never transmits control bytes. Unrecognized debug and REPL
 lines are ignored. Debug printing is off by default in mixer_pico.py.
+The helper sends a tile once when an app appears and again after reconnect.
+The board drops tiles when their channels disappear. Only visible channels
+whose content changed need a redraw.
 
 ## Original master-only launcher
 

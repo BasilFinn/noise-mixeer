@@ -1,4 +1,5 @@
 """Pico USB mixer entry point. Install as main.py alongside mixer_demo.py."""
+from binascii import unhexlify
 import select
 import sys
 from time import ticks_add, ticks_diff
@@ -9,7 +10,7 @@ DEBUG = False
 SEND_MS = 65
 HELLO_MS = 2000
 TIMEOUT_MS = 6500
-MAX_LINE = 112
+MAX_LINE = 302  # ICON| + 40-character ID + | + 256 hex digits
 
 
 def number(text, limit):
@@ -23,7 +24,7 @@ def valid_key(key):
 class Link:
     def __init__(self, send=print):
         self.send = send
-        self.buffer = ""
+        self.buffer = bytearray()
         self.pending = {}
         self.inflight = {}
         self.seq = 0
@@ -104,6 +105,17 @@ class Link:
             self.connected = True
             self.last_ping = now
             return True
+        elif self.connected and cmd == "ICON" and len(parts) == 3:
+            key, payload = parts[1:]
+            if len(payload) != 256 or mixer.index(key) < 0:
+                return False
+            try:
+                tile = bytearray(unhexlify(payload))
+            except ValueError:
+                return False
+            if tile != mixer.icons.get(key):
+                mixer.icons[key] = tile
+                return True
         elif self.connected and ((cmd == "V" and len(parts) == 4) or
                                  (cmd == "ACK" and len(parts) == 6)):
             key, vol, mute = parts[1:4]
@@ -133,11 +145,11 @@ class Link:
             char = sys.stdin.read(1)
             if char == "\n":
                 if self.buffer:
-                    changed |= self.receive(mixer, self.buffer, now)
-                self.buffer = ""
+                    changed |= self.receive(mixer, self.buffer.decode(), now)
+                self.buffer = bytearray()
             elif char != "\r" and self.buffer is not None:
                 if " " <= char <= "~" and len(self.buffer) < MAX_LINE:
-                    self.buffer += char
+                    self.buffer.append(ord(char))
                 else:
                     self.buffer = None
 

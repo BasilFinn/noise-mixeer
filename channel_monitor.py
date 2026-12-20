@@ -235,6 +235,17 @@ class Output:
                 self.remove(instance)
         return merge(rows)
 
+    def executables(self, keys):
+        """Resolve process paths on the COM thread, once per visible group."""
+        paths = {}
+        for app, _, session in self.sessions.values():
+            if app in keys and app not in paths and app != "system":
+                with suppress(*AUDIO_ERRORS):
+                    process = session.Process
+                    if process:
+                        paths[app] = process.exe()
+        return paths
+
     def apply(self, key, command, value):
         """Write only on explicit bridge commands, never on filter changes."""
         if key == "device":
