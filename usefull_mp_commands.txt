@@ -1,0 +1,27 @@
+| Command | Purpose |
+|---|---|
+| `mpremote connect list` | List available serial devices |
+| `mpremote run main.py` | Run your script temporarily |
+| `mpremote cp main.py :main.py` | Save your script permanently on the board |
+| `mpremote ls` | List files stored on the board |
+| `mpremote cat :main.py` | Read the board's main.py |
+| `mpremote repl` | Open an interactive MicroPython console |
+| `mpremote reset` | Restart the board |
+
+
+
+
+Your computer (Windows)
+┌─────────────────────────┐
+│ VS Code                 │
+│ main.py                 │
+│ Python venv             │
+│   └── mpremote          │
+└────────────┬────────────┘
+             │ USB (COM4)
+┌────────────▼────────────┐
+│ Pico 2                  │
+│ MicroPython firmware    │
+│   └── executes main.py  │
+│         └── GPIO / LED  │
+└─────────────────────────┘
