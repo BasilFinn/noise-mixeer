@@ -57,7 +57,7 @@ def draw(screen, state, old=None):
 
     # Clear the wider label when crossing 9/10 or 99/100.
     label = "MUTE" if muted else str(value) + "%"
-    scale = 7 if LANDSCAPE else 3
+    scale = 2 if LANDSCAPE else 3  # Test size: 16x16 instead of 56x56 per character.
     size = scale * 8
     width = max(len(label), 4 if old[1] else len(str(old[0])) + 1) * size
     x, y = (w - width) // 2, (h - size) // 2
