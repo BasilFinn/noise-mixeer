@@ -3,7 +3,6 @@ import io
 from pathlib import Path
 from queue import SimpleQueue
 import tempfile
-import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -11,10 +10,7 @@ from app_icons import icon_for, load_tile
 from channel_monitor import Channel
 from mixer_bridge import Bridge, SerialWorker, packet
 
-with patch.multiple(time, create=True, ticks_ms=lambda: 0,
-                    ticks_add=int.__add__, ticks_diff=int.__sub__):
-    import mixer_demo as ui
-    from mixer_pico import Link, MAX_LINE
+from tests.pico import Link, MAX_LINE, ui
 
 TILE = bytes(range(128))
 DEVICE = Channel("device", "Device", 30, False, True)

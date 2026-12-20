@@ -1,4 +1,4 @@
-"""Windows multi-channel USB bridge. The Pico runs mixer_pico.py as main.py."""
+"""Windows multi-channel USB bridge for firmware/main.py."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import ctypes

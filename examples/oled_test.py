@@ -1,4 +1,4 @@
-"""Standalone OLED test. Run from RAM with mpremote run oled_test.py."""
+"""Standalone OLED test. Run from RAM with mpremote run examples/oled_test.py."""
 import framebuf
 from display_config import OLED_I2C_HZ, OLED_ROTATION
 from ssd1306 import SSD1306

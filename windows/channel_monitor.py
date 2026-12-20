@@ -1,4 +1,4 @@
-"""Read-only console monitor for Windows playback sessions (phase 2)."""
+"""Read-only console monitor for Windows playback sessions."""
 import sys
 
 # Windows session-created notifications require a multithreaded apartment.

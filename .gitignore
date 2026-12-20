@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 *.mpy
 factory-backup/
+main.backup.py
 *.uf2
 *.uf2.sha256
 .env

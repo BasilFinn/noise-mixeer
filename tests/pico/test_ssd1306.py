@@ -7,10 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-import display_config
-with patch.multiple(time, create=True, ticks_ms=lambda: 0,
-                    ticks_add=int.__add__, ticks_diff=int.__sub__):
-    import mixer_demo as ui
+from . import display_config, ui
 
 
 class Frame:
@@ -87,7 +84,7 @@ class OledTests(unittest.TestCase):
         mocks.start()
         self.addCleanup(mocks.stop)
         self.driver = importlib.import_module("ssd1306").SSD1306
-        self.draw = importlib.import_module("oled_test").draw_test
+        self.draw = importlib.import_module("examples.oled_test").draw_test
 
     def test_scan_rotation_and_power(self):
         self.bus.scan.return_value = [0x20, 0x3D]

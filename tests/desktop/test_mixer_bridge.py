@@ -2,17 +2,13 @@
 import io
 from dataclasses import replace
 from queue import SimpleQueue
-import time
 import unittest
 from unittest.mock import Mock, patch
 
 from channel_monitor import Channel, Output
 from mixer_bridge import Bridge, SerialWorker, packet, wire_id
 
-with patch.multiple(time, create=True, ticks_ms=lambda: 0,
-                    ticks_add=int.__add__, ticks_diff=int.__sub__):
-    import mixer_demo as ui
-    from mixer_pico import Link
+from tests.pico import Link, ui
 
 
 class ProtocolTests(unittest.TestCase):

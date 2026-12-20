@@ -1,7 +1,7 @@
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from windows_mixer import handle, read_state
+from examples.master_volume.windows_mixer import handle, read_state, synchronize
 
 
 class MixerTests(unittest.TestCase):
@@ -29,3 +29,13 @@ class MixerTests(unittest.TestCase):
             handle(self.audio, line)
         self.audio.SetMasterVolumeLevelScalar.assert_not_called()
         self.audio.SetMute.assert_not_called()
+
+    def test_ram_launcher_bundles_shared_driver_and_master_example(self):
+        port = Mock()
+        port.exec_raw_no_follow.side_effect = KeyboardInterrupt
+        with patch("builtins.print"), self.assertRaises(KeyboardInterrupt):
+            synchronize(port, Mock(EndpointVolume=self.audio))
+        source = port.exec_raw_no_follow.call_args.args[0]
+        self.assertIn("class EPD(", source)
+        self.assertIn("MIX READY", source)
+        compile(source, "master_volume", "exec")

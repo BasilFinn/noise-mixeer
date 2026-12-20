@@ -7,6 +7,7 @@ from pycaw.pycaw import AudioUtilities
 from serial.tools import list_ports
 
 ROOT = Path(__file__).resolve().parent
+FIRMWARE = ROOT.parents[1] / "firmware"
 PICO_ID = "65416407F9ACA6FA"
 
 
@@ -32,7 +33,7 @@ def synchronize(port, device):
     print(device.FriendlyName, last, flush=True)
     # Execute both files together so the installed driver stays untouched.
     source = ("PC_STATE = %r\n" % (last,) +
-              (ROOT / "epd.py").read_text(encoding="utf8") + "\n" +
+              (FIRMWARE / "epd.py").read_text(encoding="utf8") + "\n" +
               (ROOT / "main.py").read_text(encoding="utf8"))
     port.enter_raw_repl()
     port.exec_raw_no_follow(source)

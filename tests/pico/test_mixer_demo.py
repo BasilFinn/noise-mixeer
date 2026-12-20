@@ -1,12 +1,9 @@
 """Desktop checks for the Pico demo. No serial port or hardware required."""
 import time
 import unittest
-import display_config
 from unittest.mock import Mock, patch
 
-with patch.multiple(time, create=True, ticks_ms=lambda: 0,
-                    ticks_add=int.__add__, ticks_diff=int.__sub__):
-    import mixer_demo as ui
+from . import display_config, ui
 
 
 def panel(horizontal=True):
