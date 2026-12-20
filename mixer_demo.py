@@ -1,4 +1,4 @@
-"""Phase 1: local Pico mixer with simulated channels. Run with mpremote."""
+"""Local Pico mixer with simulated channels. Run with mpremote."""
 from time import ticks_ms, ticks_diff, ticks_add
 
 TURN = "volume"
@@ -10,7 +10,8 @@ COUNTS_PER_DETENT = 4
 DEBOUNCE_MS = 35
 SHORT_PRESS_MS = 600
 
-ROWS = 4
+HORIZONTAL = True  # False for a portrait list
+ROWS = 4           # Visible channels in either orientation
 ROW_HEIGHT = 296 // ROWS
 IDLE_MS = 400
 MIN_UPDATE_MS = 600
@@ -90,25 +91,50 @@ class Mixer:
         return rows + [None] * (ROWS - len(rows))
 
 
+def speaker(screen, x, y):
+    screen.rect(x, y, 32, 32, 0)
+    screen.fill_rect(x + 6, y + 13, 5, 7, 0)
+    for j in range(7):
+        screen.vline(x + 11 + j, y + 13 - j, 7 + 2 * j, 0)
+    screen.line(x + 21, y + 11, x + 24, y + 16, 0)
+    screen.line(x + 24, y + 16, x + 21, y + 21, 0)
+
+
+def draw_column(screen, i, row):
+    left, right = i * 296 // ROWS, (i + 1) * 296 // ROWS
+    width = right - left
+    center = left + width // 2
+    screen.fill_rect(left, 0, width, 128, 1)
+    if row is not None:
+        _, name, volume, muted, selected = row
+        screen.vline(right - 1, 10, 108, 0)
+        if selected:
+            screen.fill_rect(left + 3, 1, width - 6, 5, 0)
+        speaker(screen, center - 16, 12)
+        label = name[:(width - 6) // 8]
+        screen.text(label, center - 4 * len(label), 51, 0)
+        screen.rect(left + 5, 69, width - 10, 11, 0)
+        if volume:
+            screen.fill_rect(left + 7, 71, max(1, (width - 14) * volume // 100), 7, 0)
+        percent = str(volume) + "%"
+        screen.text(percent, center - 4 * len(percent), 89, 0)
+        if muted:
+            screen.fill_rect(center - 19, 105, 38, 16, 0)
+            screen.text("MUTE", center - 16, 109, 1)
+    return (left, 0, right, 128)
+
+
 def draw_row(screen, i, row):
     top = i * ROW_HEIGHT
     screen.fill_rect(0, top, 128, ROW_HEIGHT, 1)
     if row is None:
-        if i == 0:
-            screen.text("No PC connected", 4, 296 // 2 - 4, 0)
         return
     key, name, volume, muted, selected = row
     y = top + (ROW_HEIGHT - 48) // 2
     screen.hline(8, top + ROW_HEIGHT - 1, 116, 0)
     if selected:
         screen.fill_rect(0, top + 3, 5, ROW_HEIGHT - 6, 0)
-    # Generic 32x32 speaker tile.
-    screen.rect(9, y, 32, 32, 0)
-    screen.fill_rect(15, y + 13, 5, 7, 0)
-    for j in range(7):
-        screen.vline(20 + j, y + 13 - j, 7 + 2 * j, 0)
-    screen.line(30, y + 11, 33, y + 16, 0)
-    screen.line(33, y + 16, 30, y + 21, 0)
+    speaker(screen, 9, y)
     screen.text(name[:10], 46, y + 2, 0)
     if muted:
         screen.text("MUTE", 46, y + 21, 0)
@@ -120,20 +146,23 @@ def draw_row(screen, i, row):
 
 
 def redraw(screen, rows, previous):
-    if previous is None or bool(previous[0]) != bool(rows[0]):
+    full = previous is None or bool(previous[0]) != bool(rows[0])
+    width, height = (296, 128) if HORIZONTAL else (128, 296)
+    if full:
         screen.fill(1)
-        if rows[0]:
-            for i, row in enumerate(rows):
-                draw_row(screen, i, row)
-        else:
-            draw_row(screen, 0, None)
-        return [(0, 0, 128, 296)]
+        if not rows[0]:
+            screen.text("No PC connected", width // 2 - 60, height // 2 - 4, 0)
+            return [(0, 0, width, height)]
     regions = []
     for i, row in enumerate(rows):
-        if row != previous[i]:
+        if not full and row == previous[i]:
+            continue
+        if HORIZONTAL:
+            regions.append(draw_column(screen, i, row))
+        else:
             draw_row(screen, i, row)
             regions.append((0, i * ROW_HEIGHT, 128, (i + 1) * ROW_HEIGHT))
-    return regions
+    return [(0, 0, width, height)] if full else regions
 
 
 class Controls:
@@ -193,7 +222,7 @@ def run():
     b = Pin(11, Pin.IN, Pin.PULL_UP)
     button = Pin(12, Pin.IN, Pin.PULL_UP)
     led = Pin(25, Pin.OUT, value=0)
-    screen = EPD(landscape=False, auto_init=False)
+    screen = EPD(landscape=HORIZONTAL, auto_init=False)
     mixer = Mixer(list(DEMO) if FAKE_CONNECTED else [])
     controls = Controls()
     displayed = mixer.view()
@@ -206,7 +235,7 @@ def run():
     last_update = ticks_add(due, -MIN_UPDATE_MS)
     previous = (a() << 1) | b()
     edges = Pin.IRQ_RISING | Pin.IRQ_FALLING
-    print("Mixer demo", ROWS, "rows")
+    print("Mixer demo", ROWS, "columns" if HORIZONTAL else "rows")
     a.irq(handler=encoder_irq, trigger=edges, hard=True)
     b.irq(handler=encoder_irq, trigger=edges, hard=True)
     try:
@@ -259,7 +288,7 @@ def run():
                     dirty = False
                     last_update = now
                     if DEBUG:
-                        print("EPD changed rows", len(regions))
+                        print("EPD changed channels", len(regions))
             elif awake and not dirty and idle >= SLEEP_AFTER_MS:
                 clean = partials >= PARTIALS_BEFORE_FULL
                 action = "clean" if clean else "sleep"

@@ -47,5 +47,46 @@ Ctrl+C stops it. Run windows_mixer.py again to restore master control.
 4. Scroll past Discord to see the remaining channels. Wait five seconds
    and turn again to check wake-up. The panel cleans after 30 partial
    updates at the next idle period.
-5. To test other layouts change ROWS to 3 or 5. Set FAKE_CONNECTED to False
+5. Landscape uses four columns and a thick line above the selection.
+   Set HORIZONTAL to False for portrait rows. Change ROWS to 3 or 5
+   to adjust the number of visible channels. Set FAKE_CONNECTED to False
    to preview the disconnected screen. Rerun the demo after edits.
+
+## Phase 2 Windows session monitor
+
+Run from the project folder in PowerShell. The Pico can stay disconnected.
+
+```powershell
+.\.venv\Scripts\python.exe channel_monitor.py
+```
+
+The console lists the default multimedia playback device and its visible
+sessions. Each line includes a percentage, mute state, activity and the
+process key in brackets. Windows reports whether a stream is active even
+if it is playing silence. Duplicate processes share a line with a count.
+The first active session supplies the percentage, or the first session
+if all are idle. A channel shows muted when all its sessions are muted.
+
+1. Change a volume slider in the Windows volume mixer. Look for a Changed
+   line. The monitor reads audio settings and never writes them.
+2. Start playback in a different app. New sessions arrive through Windows
+   notifications. List updates wait 1.25 seconds for changes to settle.
+   Stopped sessions may remain idle until Windows expires them.
+3. Edit channels.json and save. The monitor checks the file every two
+   seconds. A malformed file leaves the last valid settings in effect.
+4. Change your default playback output to test device switching. Press
+   Ctrl+C to stop the monitor.
+
+Filter names are case-insensitive. Both chrome and chrome.exe work.
+Device always appears first. The remaining settings apply to apps only.
+
+| Setting | Behavior |
+| --- | --- |
+| hidden | Exclude these names. Remove system to show System sounds. |
+| whitelist | null allows all apps. An array allows only listed apps. Hidden takes precedence. |
+| only_active | true excludes idle channels. |
+| order | Pinned names first, followed by remaining apps in discovery order. |
+
+If a channel is missing, confirm the application uses the default playback
+output, start playback, and check the filters. Report the process name,
+output device, channels.json settings and any console errors.
