@@ -40,14 +40,14 @@ The encoder and button use internal pull-ups. The onboard activity LED uses GP25
 
 ## Quick start
 
-If your Pico already runs Noise Mixeer, you only need the Windows download above. For a new board, download and extract **Source code (zip)** from the [releases page](https://github.com/BasilFinn/noise-mixeer/releases) or clone the repository. Run these commands in PowerShell from the repository root. The examples use [uv](https://docs.astral.sh/uv/) and Python 3.10 on Windows.
+If your Pico already runs Noise Mixeer, you only need the Windows download above. For a new board, download and extract **Source code (zip)** from the [releases page](https://github.com/BasilFinn/noise-mixeer/releases) or clone the repository. Run these commands in PowerShell from the repository root. The Windows app uses [uv](https://docs.astral.sh/uv/) and Python 3.14. The Pico runs MicroPython independently.
 
 ### 1. Set up the PC
 
-Skip the first line if you already have a virtual environment.
+The first command uses the Python version in [.python-version](.python-version). Skip it if your environment already uses that version. For an older environment, see [upgrading Python](docs/windows.md#upgrading-python).
 
 ```powershell
-uv venv --python 3.10
+uv venv
 .\.venv\Scripts\Activate.ps1
 uv pip install -r requirements.txt
 ```

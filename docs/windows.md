@@ -137,6 +137,28 @@ If a test fails, report the following in order.
 - Raw motion per click or direction if the encoder skips. Check
   `COUNTS_PER_DETENT` and `DIRECTION` in `firmware/mixer_demo.py`.
 
+## Upgrading Python
+
+The Windows app and PyInstaller use the interpreter in `.venv`. Changing the system Python leaves an existing environment and previously built executables unchanged.
+
+From a fresh PowerShell terminal in the repository root, check the current interpreter and the project version.
+
+```powershell
+.\.venv\Scripts\python.exe --version
+Get-Content .python-version
+```
+
+If the versions differ, close programs using the environment and rename the old folder to an unused backup name. Save any extra tools you keep there. Then create a fresh environment and run the tests.
+
+```powershell
+Rename-Item -LiteralPath .venv -NewName .venv-backup
+uv venv
+uv pip install --python .\.venv\Scripts\python.exe -r requirements-build.txt
+.\.venv\Scripts\python.exe -m unittest
+```
+
+Reopen your terminal and select the new interpreter in your editor. Restore any extra tools separately. Rebuild the Windows executable to bundle the new runtime. This upgrade requires no Pico firmware changes.
+
 ## Build and release
 
 The [build script](../build.ps1) makes an unsigned Windows x64 executable and prints its SHA-256 checksum. Releases are manual. Creating or pushing a Git tag does not run the build.
