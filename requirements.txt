@@ -1,7 +1,10 @@
-comtypes==1.5.0
-mpremote==1.29.0
-Pillow==12.3.0
-psutil==7.2.2
-pycaw==20260927
-pyserial==3.5
-pystray==0.19.5
+# CPython 3.14, Windows x64. Hashes cover the selected PyPI wheels.
+comtypes==1.5.0 --hash=sha256:c648ed3b243b1eb3b7cb893a873d1b35104ca1c8922061f4b1efafeb255bacb5
+mpremote==1.29.0 --hash=sha256:dedac688bcd65b9d4d5b7a66119332f2830000088321107994959333f53e41c8
+pillow==13.0.0 --hash=sha256:f7cbb7a64e7ec664775195e4f81923bc8a93d9451b963f844e59118f63147a7a
+platformdirs==4.12.4 --hash=sha256:78bfb9db2a8471ed7eebe3c3c932da413911042994e699b384fbb4493fa872d7
+psutil==7.2.2 --hash=sha256:eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988
+pycaw==20260927 --hash=sha256:d5b162a87536956af8dfa0fc53b1c77870a30706445ffd7f92a2ed184f65ddf4
+pyserial==3.5 --hash=sha256:c4451db6ba391ca6ca299fb3ec7bae67a5c55dde170964c7a14ceefec02f2cf0
+pystray==0.19.5 --hash=sha256:a0c2229d02cf87207297c22d86ffc57c86c227517b038c0d3c59df79295ac617
+six==1.17.0 --hash=sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274

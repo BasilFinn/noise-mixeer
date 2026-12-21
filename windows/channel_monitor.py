@@ -190,7 +190,7 @@ class Output:
             session.register_notification(callback)
             self.sessions[instance] = (key, name, session)
         except AUDIO_ERRORS as exc:
-            log.warning("Session unavailable: %s", exc)
+            log.warning("Session unavailable (%s)", type(exc).__name__)
 
     def remove(self, instance):
         entry = self.sessions.pop(instance, None)
@@ -320,7 +320,7 @@ def monitor(bridge=None, stop=None, observe=None):
                         console = bridge or Console()
                         if bridge:
                             bridge.attach(output)
-                        log.info("Output: %s", device.FriendlyName)
+                        log.info("Connected to default audio output")
                 if output is None:
                     delay = max(0, next_check - time.monotonic())
                     if stop is None:

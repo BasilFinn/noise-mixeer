@@ -49,7 +49,7 @@ The first command uses the Python version in [.python-version](.python-version).
 ```powershell
 uv venv
 .\.venv\Scripts\Activate.ps1
-uv pip install -r requirements.txt
+uv pip install --require-hashes --only-binary :all: -r requirements.txt
 ```
 
 ### 2. Install the Pico files
@@ -89,7 +89,7 @@ Run the tests from the repository root on Windows. They don't need a connected P
 To build `dist/NoiseMixeer.exe`, quit the tray app first.
 
 ```powershell
-uv pip install -r requirements-build.txt
+uv pip install --require-hashes --only-binary :all: -r requirements-build.txt
 .\build.ps1
 ```
 

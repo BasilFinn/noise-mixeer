@@ -29,7 +29,8 @@ under the hidden icons arrow.
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Disable it
   before moving the executable or deleting it.
 - Open log opens `%LOCALAPPDATA%\NoiseMixeer\mixer.log`. Logs rotate at
-  512 KiB with three backups. They can include process and output names.
+  512 KiB with three backups. Routine tray messages omit app and audio device
+  names. Review older logs and error details for personal information before sharing.
 - Quit releases the serial port. Use this before opening MicroPico,
   mpremote, the console bridge or an older launcher. For normal use, close
   those tools, reset the Pico if necessary and reopen NoiseMixeer.exe.
@@ -153,7 +154,7 @@ If the versions differ, close programs using the environment and rename the old 
 ```powershell
 Rename-Item -LiteralPath .venv -NewName .venv-backup
 uv venv
-uv pip install --python .\.venv\Scripts\python.exe -r requirements-build.txt
+uv pip install --python .\.venv\Scripts\python.exe --require-hashes --only-binary :all: -r requirements-build.txt
 .\.venv\Scripts\python.exe -m unittest
 ```
 
@@ -163,7 +164,9 @@ Reopen your terminal and select the new interpreter in your editor. Restore any 
 
 The [build script](../build.ps1) makes an unsigned Windows x64 executable and prints its SHA-256 checksum. Releases are manual. Creating or pushing a Git tag does not run the build.
 
-Run the [tests and install the build dependencies](../README.md#development) first. Pass the intended version without the leading `v` to set the Windows file and product versions. For example, build tag `v0.1.1` with the following command.
+For releases, [install the build dependencies](../README.md#development) in a fresh environment. The install verifies the SHA-256 of each downloaded wheel. When updating a package, copy the new hash from the matching CPython 3.14 Windows x64 or universal wheel on PyPI.
+
+The build script checks the Python and package versions and runs the tests before packaging. Pass the intended version without the leading `v` to set the Windows file and product versions. For example, build tag `v0.1.1` with the following command.
 
 ```powershell
 .\build.ps1 -Version 0.1.1

@@ -93,7 +93,10 @@ def packaged_image(path):
                        ".scale-200", ".scale-100", ""):
             asset = logo.with_name(logo.stem + suffix + ".png")
             if asset.is_file():
-                with Image.open(asset) as source:
+                with Image.open(asset, formats=("PNG",)) as source:
+                    # Bound the memory used to decode a 32 px mixer icon.
+                    if max(source.size) > 1024:
+                        continue
                     rgba = source.convert("RGBA")
                     image = Image.new("RGB", rgba.size, "white")
                     image.paste(rgba, mask=rgba.getchannel("A"))

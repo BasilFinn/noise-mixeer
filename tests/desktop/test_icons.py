@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from app_icons import icon_for, load_tile
+from app_icons import icon_for, load_tile, packaged_image
 from channel_monitor import Channel
 from mixer_bridge import Bridge, SerialWorker, packet
 
@@ -19,6 +19,25 @@ CHANNELS = {"device": DEVICE, "chrome": APP}
 
 
 class IconTests(unittest.TestCase):
+    def test_package_logo_must_be_a_small_png(self):
+        from PIL import Image, UnidentifiedImageError
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "WindowsApps" / "sample"
+            root.mkdir(parents=True)
+            (root / "AppxManifest.xml").write_text(
+                '<Package><Application Executable="app.exe">'
+                '<VisualElements Square44x44Logo="icon.png"/></Application></Package>')
+            app = root / "app.exe"
+            logo = root / "icon.png"
+            Image.new("RGB", (32, 32)).save(logo)
+            self.assertEqual(packaged_image(app).size, (32, 32))
+            Image.new("RGB", (1025, 32)).save(logo)
+            self.assertIsNone(packaged_image(app))
+            Image.new("RGB", (32, 32)).save(logo, format="BMP")
+            with self.assertRaises(UnidentifiedImageError):
+                packaged_image(app)
+
     def test_memory_disk_and_file_update(self):
         self.addCleanup(load_tile.cache_clear)
         with tempfile.TemporaryDirectory() as folder, patch("app_icons.extract_tile", return_value=TILE) as extract:

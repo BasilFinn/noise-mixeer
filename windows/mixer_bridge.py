@@ -224,7 +224,7 @@ class Bridge:
             tile = icon_for(path)
         except Exception as exc:
             # A missing or malformed executable must not stop audio control.
-            log.warning("Icon unavailable for %s: %s", ident, exc)
+            log.warning("Icon unavailable (%s)", type(exc).__name__)
             return
         if tile:
             self.worker.icons.put((generation, f"ICON|{ident}|{tile.hex()}"))
@@ -254,7 +254,7 @@ class Bridge:
             self.keys = {wire_id(k): k for k in self.sent}
             self.queue_icons()
             self.batch = None
-            log.info("Channels: %s", ", ".join(self.sent))
+            log.info("Sent %d channels", len(self.sent))
             if len(visible) > len(self.sent):
                 log.warning("Pico limit of 256 channels reached. Adjust channels.json.")
         else:

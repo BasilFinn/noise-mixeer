@@ -12,6 +12,14 @@ try {
         (Get-Process -Name NoiseMixeer -ErrorAction SilentlyContinue)) {
         throw 'Quit Noise Mixeer before rebuilding.'
     }
+    $expected = (Get-Content -LiteralPath .python-version -Raw).Trim()
+    $actual = & $python -c "import platform; print(platform.python_version())"
+    if ($LASTEXITCODE -or $actual -ne $expected) { throw "Recreate .venv with Python $expected." }
+    & uv pip install --check --python $python --require-hashes --only-binary :all: -r requirements-build.txt
+    if ($LASTEXITCODE) { throw 'Check the build dependencies. See README.md.' }
+    & $python -m unittest -q
+    if ($LASTEXITCODE) { throw 'Tests failed.' }
+
     New-Item -ItemType Directory -Path build -Force | Out-Null
     Push-Location -LiteralPath 'windows'
     try {

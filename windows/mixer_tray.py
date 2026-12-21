@@ -132,7 +132,7 @@ class MixerTray:
 
     def change(self, key):
         self.filters = toggle_channel(key)
-        log.info("Changed channel setting: %s", key)
+        log.info("Changed channel setting")
 
     def channel_items(self):
         filters = self.filters
